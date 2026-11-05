@@ -1,7 +1,7 @@
 # Dev environment — verified 2026-11-05
 
-Everything below was verified by building and launching the P0 smoke APK on the
-physical device. No Android Studio is used anywhere.
+Everything below was verified by building and launching the P0 smoke APK on
+physical devices. No Android Studio is used anywhere.
 
 ## Versions
 
@@ -17,7 +17,16 @@ physical device. No Android Studio is used anywhere.
 | Gradle | 8.9 — bootstrap copy at `C:\Dev_Env\Gradle\gradle-8.9`, project uses the wrapper |
 | AGP / Kotlin | 8.7.3 / 2.0.21 |
 | Compose BOM | 2024.10.01 |
-| Device | Sony XQ-CC54 (Xperia 10 IV), Android 14 / API 34, 1080×2520 @420dpi, Magisk root (`uid=0`, `context=u:r:magisk:s0`) |
+
+## Test devices
+
+| Serial | Device | OS | Screen | Root | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `HQ625X4B01` | Sony XQ-CC54 (Xperia 10 IV) | Android 14 / API 34 | 1080×2520 @420dpi | Magisk (`uid=0`, `context=u:r:magisk:s0`) | primary device, target SDK |
+| `0123456789ABCDEF` | Alps `AI_player` | Android 7.1.2 / API 25 | 480×1120 @240dpi (320dp wide) | Magisk (`/sbin/su`) | oldest real device on hand, **no GMS**, narrow-screen layout check |
+
+`minSdk 23` is a hard requirement, so API 25 is the floor we can actually test today;
+there is no API 23/24 device or emulator image installed yet.
 
 ## Getting a shell ready
 
@@ -40,9 +49,42 @@ finds the SDK even without `ANDROID_HOME`.
 .\tools\agent\build.ps1 -Release     # release APK
 .\tools\agent\deploy.ps1             # adb install -r the newest debug APK
 .\tools\agent\probe.ps1              # launch + screenshot + ui dump + logcat
+
+# scripted smoke flow: cold start, tap an element by its text, assert the next screen
+.\tools\agent\probe.ps1 -Serial 0123456789ABCDEF -Tag api25 -Fresh `
+    -TapText '检查后端连通性' -Expect 'HTTP 200'
 ```
 
-Artifacts land in `tools/agent/out/` (gitignored).
+All three scripts take `-Serial <serial>`; with two phones attached a bare `adb`
+fails with `more than one device`, so pass it explicitly.
+
+Artifacts land in `tools/agent/out/` (gitignored). `probe.ps1` exits 1 on
+`FATAL EXCEPTION`, `ANR in`, a lost foreground window, or a missing `-Expect` text,
+which is what makes it usable as a CI gate rather than an eyeball tool.
+
+## TLS on Android 7.x (fixed 2026-11-05)
+
+`api.lilink.top` serves a Let's Encrypt chain of the 2025 generation:
+
+```
+api.lilink.top  <-  YE2  <-  Root YE  <-  ISRG Root X2  (cross-signed by ISRG Root X1)
+```
+
+API 25's trust store has 156 CAs and contains neither `Root YE` (started 2025) nor
+`ISRG Root X2`, so a stock client fails the handshake with:
+
+```
+SSLHandshakeException: Unacceptable certificate: CN=YE2, O=Let's Encrypt, C=US
+```
+
+The server side must not change (zero-server-change constraint), so the anchor is
+shipped with the app: `app/src/main/res/raw/isrg_root_x2.pem` (self-signed ISRG Root X2,
+valid to 2040) plus `core/net/TlsTrust.kt`, which composes the platform
+`X509TrustManager` with one built from that bundled root and installs the pair into a
+single shared `OkHttpClient`. Hostname verification and the platform store are untouched;
+on API 26+ the bundled anchor is simply redundant.
+
+Verified on the API 25 device: `HTTP 200 · {"ok":true,"service":"lilink-api",...}`.
 
 ## Gotchas found the hard way
 
@@ -61,9 +103,12 @@ Artifacts land in `tools/agent/out/` (gitignored).
    one to avoid a server version mismatch later.
 5. **No Node.js.** `node`/`npm` are not on `PATH`, so the cross-language parity
    pipeline (§10.1 of the plan) cannot run yet. Install Node 24 before P3.
-6. **Only Windows PowerShell 5.1.** There is no `pwsh` 7 on this machine, so every
-   script in `tools/agent/` targets 5.1 (`#requires -Version 5.1`) — avoid PS7-only
-   syntax such as `??`, `-Parallel`, or ternary `? :`.
+6. **PowerShell versions.** Windows PowerShell 5.1 was the only shell at scaffold time,
+   so every script in `tools/agent/` targets 5.1 (`#requires -Version 5.1`). PowerShell 7.6.9
+   is now installed as well and runs them unchanged — avoid PS7-only syntax such as `??`,
+   `-Parallel`, or ternary `? :` so both keep working.
+7. **Reserved `$pid`.** In PowerShell `$pid` is read-only; a script that binds it dies with
+   `无法覆盖变量 PID，因为该变量为只读变量`. Use `$appPid`.
 
 ## First-build cost (cold)
 

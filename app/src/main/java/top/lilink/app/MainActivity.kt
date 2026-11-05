@@ -1,5 +1,6 @@
 package top.lilink.app
 
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -28,24 +29,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
+import top.lilink.app.core.net.TlsTrust
 import top.lilink.app.ui.theme.LiLinkTheme
-import java.util.concurrent.TimeUnit
 
 private const val API_BASE_URL = "https://api.lilink.top/v1"
-
-private val httpClient: OkHttpClient by lazy {
-    OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .build()
-}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,6 +64,7 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 private fun EnvironmentCheckScreen() {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var result by remember { mutableStateOf("尚未检查") }
     var busy by remember { mutableStateOf(false) }
@@ -123,7 +118,7 @@ private fun EnvironmentCheckScreen() {
             onClick = {
                 busy = true
                 scope.launch {
-                    result = probeHealth()
+                    result = probeHealth(context)
                     busy = false
                 }
             },
@@ -154,10 +149,10 @@ private fun InfoRow(label: String, value: String) {
     }
 }
 
-private suspend fun probeHealth(): String = withContext(Dispatchers.IO) {
+private suspend fun probeHealth(context: Context): String = withContext(Dispatchers.IO) {
     runCatching {
         val request = Request.Builder().url("$API_BASE_URL/health").get().build()
-        httpClient.newCall(request).execute().use { response ->
+        TlsTrust.client(context).newCall(request).execute().use { response ->
             val body = response.body?.string()?.take(160).orEmpty()
             "HTTP ${response.code} · $body"
         }

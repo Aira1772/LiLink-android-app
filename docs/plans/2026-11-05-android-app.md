@@ -390,6 +390,7 @@ GET https://raw.githubusercontent.com/<owner>/<repo>/main/version.json
 ### 6.7 安全
 
 - `network_security_config.xml`：`cleartextTrafficPermitted="false"`；**仅 debug 变体**允许用户 CA（`<debug-overrides>`），这样 Magisk 装 mitmproxy 证书不必改正式包。
+- **补信任锚（已在 P0 落地）**：`api.lilink.top` 用的是 Let's Encrypt 2025 代链 `api.lilink.top ← YE2 ← Root YE ← ISRG Root X2`，API 23–25 的系统库（API 25 只有 156 个 CA）里没有后两者，握手直接失败：`SSLHandshakeException: Unacceptable certificate: CN=YE2, O=Let's Encrypt, C=US`。服务端不可改，所以随包内置 `ISRG Root X2` 自签根（`app/src/main/res/raw/isrg_root_x2.pem`，有效期到 2040），由 `core/net/TlsTrust.kt` 的复合 `X509TrustManager` 与系统库合并。**只多信这一个公共根，不改主机名校验，API 26+ 上等同无效**。
 - 不记录 `Authorization`/cookie/联系方式到 logcat；`HttpLoggingInterceptor` 仅 debug 且 `redactHeader("Cookie")`。
 - 匹配信页面可选 `FLAG_SECURE`（防截屏外泄联系方式）——建议做成设置项，默认关闭（用户常要截图分享给朋友）。
 - R8 全开 + `-keep` 规则（kotlinx.serialization、Retrofit 接口、Hilt 生成类）；`isMinifyEnabled = true`、`isShrinkResources = true`。
@@ -465,11 +466,16 @@ keytool -genkeypair -v -keystore lilink-release.jks -alias lilink `
 | 弱网/断网 | `adb shell su -c "svc wifi disable"`、`adb shell settings put global airplane_mode_on 1` |
 | 时间旅行（测揭晓倒计时） | `adb shell su -c "date 2026-11-10 20:55:00"`（root 才可改；测完 `su -c "settings put global auto_time 1"` 恢复） |
 
-**重要提醒**：Xperia 10 IV 出厂 Android 12，若只升到 13，则**看不到 targetSdk 34 的行为变更**（前台服务类型、精确闹钟、隐式 intent 限制等只在 Android 14 生效）。因此：
+**重要提醒**：Xperia 10 IV 出厂 Android 12，若只升到 13，则**看不到 targetSdk 34 的行为变更**（前台服务类型、精确闹钟、隐式 intent 限制等只在 Android 14 生效）。因此要把两台真机的职责分开：
 
-- **Android 14 行为验证**用 API 34 模拟器（`google_apis;x86_64`，Windows 上需开 WHPX）；
-- **真机**只负责 UX/性能/相机外的真实场景；
-- **API 23 冒烟**用 `system-images;android-23;default;x86`（仅验证「能装、能启动、能登录」）。
+| 设备 | 角色 |
+| --- | --- |
+| Xperia 10 IV（API 34，Magisk） | **行为验证主设备**：targetSdk 34 的权限/精确闹钟/隐式 intent/前台服务全部只在这里成立 |
+| Alps `AI_player`（API 25，480×1120 @240dpi，无 GMS，Magisk） | **下限与窄屏验证**：`minSdk` 的实际地板、320dp 宽布局、无 GMS 时的降级路径、TLS 信任锚 |
+
+- **API 23 冒烟仍未覆盖**：`system-images;android-23;default;x86` 镜像尚未安装，API 23 与 25 之间还有 `java.time`（desugaring 已开）与通知渠道差异，等真机或镜像到位再补。
+- **两台同时插着时必须带 `-s`**：`adb` 会以 `more than one device` 失败；`tools/agent/*.ps1` 均已支持 `-Serial`。
+- 冒烟脚本已可断言：`.\tools\agent\probe.ps1 -Serial <sn> -Fresh -TapText '检查后端连通性' -Expect 'HTTP 200'`。
 
 ### 8.4 仓库形态
 
