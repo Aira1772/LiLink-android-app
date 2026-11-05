@@ -1,4 +1,4 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 <#
     probe.ps1 鈥?launch the app and collect machine-checkable evidence.
 
@@ -22,6 +22,7 @@ param(
     [int]$WaitSeconds = 3,
     [string]$Serial,
     [string]$TapText,
+    [string]$TapId,
     [int]$TapWaitSeconds = 4,
     [string]$Expect,
     [switch]$Fresh,
@@ -47,36 +48,18 @@ if (-not $devices) {
     exit 2
 }
 
-function Get-VisibleText {
-    param([string]$Path)
-    if (-not (Test-Path $Path)) { return @() }
-    $doc = Get-Content $Path -Raw -Encoding UTF8
-    [regex]::Matches($doc, "text=['`"]([^'`"]+)['`"]") | ForEach-Object { $_.Groups[1].Value }
-}
+. (Join-Path $PSScriptRoot 'lib\ui.ps1')
 
-function Find-NodeCenter {
-    param([string]$Path, [string]$Text)
-    if (-not (Test-Path $Path)) { return $null }
-    $doc = Get-Content $Path -Raw -Encoding UTF8
-    $escaped = [regex]::Escape($Text)
-    $node = [regex]::Match($doc, "<node[^>]*text=['`"]$escaped['`"][^>]*>")
-    if (-not $node.Success) { return $null }
-    $bounds = [regex]::Match($node.Value, "bounds=['`"]\[(\d+),(\d+)\]\[(\d+),(\d+)\]['`"]")
-    if (-not $bounds.Success) { return $null }
-    return @(
-        [int](([int]$bounds.Groups[1].Value + [int]$bounds.Groups[3].Value) / 2),
-        [int](([int]$bounds.Groups[2].Value + [int]$bounds.Groups[4].Value) / 2)
-    )
-}
-
-if (-not $NoWake) {
-    # A sleeping screen yields an all-black screencap even though the app renders fine.
+if (-not $NoWake) {    # A sleeping screen yields an all-black screencap even though the app renders fine.
     & $adb @adbPrefix shell svc power stayon true | Out-Null
     & $adb @adbPrefix shell input keyevent KEYCODE_WAKEUP | Out-Null
     & $adb @adbPrefix shell wm dismiss-keyguard | Out-Null
 }
 
 & $adb @adbPrefix logcat -c
+
+# A notification shade left open by an earlier tap swallows the launch and every later assertion.
+& $adb @adbPrefix shell cmd statusbar collapse | Out-Null
 
 if ($Fresh) {
     # Cold start: without this, `am start` may just bring an old task forward with stale state.
@@ -101,12 +84,17 @@ $log = Join-Path $outDir "$Tag.log"
 $afterPng = Join-Path $outDir "$Tag-after.png"
 $afterXml = Join-Path $outDir "$Tag-after.xml"
 
-if ($TapText) {
-    $point = Find-NodeCenter -Path $xml -Text $TapText
-    if (-not $point) {
-        Write-Host "  tap target not found: $TapText" -ForegroundColor Yellow
+if ($TapText -or $TapId) {
+    $label = if ($TapId) { $TapId } else { $TapText }
+    $point = if ($TapId) {
+        Find-NodeCenterById -Path $xml -Id $TapId
     } else {
-        Write-Host "  tap '$TapText' at $($point[0]),$($point[1])"
+        Find-NodeCenter -Path $xml -Text $TapText
+    }
+    if (-not $point) {
+        Write-Host "  tap target not found: $label" -ForegroundColor Yellow
+    } else {
+        Write-Host "  tap '$label' at $($point[0]),$($point[1])"
         & $adb @adbPrefix shell input tap $point[0] $point[1] | Out-Null
         Start-Sleep -Seconds $TapWaitSeconds
         & $adb @adbPrefix shell screencap -p /sdcard/lilink-after.png | Out-Null
@@ -135,7 +123,7 @@ if (Test-Path $xml) {
     Get-VisibleText -Path $xml | Select-Object -First 25 | ForEach-Object { Write-Host "  $_" }
 }
 
-if ($TapText -and (Test-Path $afterXml)) {
+if (($TapText -or $TapId) -and (Test-Path $afterXml)) {
     Write-Host 'visible text after tap:' -ForegroundColor Cyan
     Get-VisibleText -Path $afterXml | Select-Object -First 25 | ForEach-Object { Write-Host "  $_" }
 }

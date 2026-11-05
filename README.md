@@ -25,17 +25,30 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 # 或者用脚本（支持多设备 -Serial）
 .\tools\agent\build.ps1
 .\tools\agent\deploy.ps1 -Root
-.\tools\agent\probe.ps1 -Serial <sn> -Fresh -TapText '检查后端连通性' -Expect 'HTTP 200'
+.\tools\agent\probe.ps1 -Serial <sn> -Fresh -TapId login-submit -Expect '请输入邮箱'
 ```
 
 ## 状态
 
-**P0 地基完成（2026-11-05）**：CLI 工具链、Gradle 工程骨架、Compose 主题、四个 `tools/agent`
-脚本，以及一个「环境自检」冒烟屏。已在两台真机上跑通端到端：
+**P0 地基完成（2026-11-05）**：CLI 工具链、Gradle 工程骨架、Compose 主题、`tools/agent`
+脚本，以及一个「环境自检」冒烟屏。
+
+**P1 进行中**：设计系统、网络层、会话持久化、登录 / 注册 / 找回密码三屏、导航骨架已完成并在真机验证；
+待做的是启动快照缓存、全局 401 跳转与揭晓提醒。
+
+真机矩阵（端到端，非模拟）：
 
 | 设备 | 结果 |
 | --- | --- |
-| Xperia 10 IV / Android 14（API 34） | 安装、启动、`HTTP 200` |
-| Alps AI_player / Android 7.1.2（API 25，480×1120） | 安装、启动、`HTTP 200`（需内置 ISRG Root X2 信任锚，见 dev-environment.md） |
+| Xperia 10 IV / Android 14（API 34） | 冷启动 1.4 s；登录 → 首页 → 冷重启仍登录 → 退出 → 错误密码提示「邮箱或密码不正确。」 |
+| Alps AI_player / Android 7.1.2（API 25，480×1120） | 冷启动 2.9 s；同样的登录链路通过（需内置 ISRG Root X2 信任锚，见 dev-environment.md） |
 
-尚未开始 P1（导航骨架 + 认证）。
+`tools/agent/flow.ps1` 用脚本驱动整条链路并断言屏幕文字，例如：
+
+```powershell
+.\tools\agent\flow.ps1 -Serial HQ625X4B01 -Tag login -Steps @(
+  'launch', 'tap:login-email', 'type:you@school.edu.cn',
+  'tap:login-password', 'type:...', 'key:BACK',
+  'tap:login-submit', 'expect:<登录后才会出现的文字>'
+)
+```

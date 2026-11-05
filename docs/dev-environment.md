@@ -50,10 +50,25 @@ finds the SDK even without `ANDROID_HOME`.
 .\tools\agent\deploy.ps1             # adb install -r the newest debug APK
 .\tools\agent\probe.ps1              # launch + screenshot + ui dump + logcat
 
-# scripted smoke flow: cold start, tap an element by its text, assert the next screen
-.\tools\agent\probe.ps1 -Serial 0123456789ABCDEF -Tag api25 -Fresh `
-    -TapText '检查后端连通性' -Expect 'HTTP 200'
+# one-step smoke: cold start, tap a Compose testTag or a visible text, assert the next screen
+.\tools\agent\probe.ps1 -Serial HQ625X4B01 -Tag login -Fresh `
+    -TapId 'login-submit' -Expect '请输入邮箱'
+
+# multi-step flow: form filling, keyboard dismissal, server round-trip assertions
+.\tools\agent\flow.ps1 -Serial HQ625X4B01 -Tag login-ok -Steps @(
+    'launch',
+    'tap:login-email', 'type:you@school.edu.cn',
+    'tap:login-password', 'type:...',
+    'key:BACK',            # hide the IME so the submit button is not covered
+    'tap:login-submit',
+    'expect:<text that only appears after signing in>'
+)
 ```
+
+`-TapId` relies on `testTagsAsResourceId` being enabled on the root composable
+(`MainActivity.kt`), which exposes each `Modifier.testTag(...)` as a `resource-id` in the
+uiautomator dump. Tapping by id survives copy changes; tapping by text does not, so prefer
+`-TapId` for anything that is part of a regression gate.
 
 All three scripts take `-Serial <serial>`; with two phones attached a bare `adb`
 fails with `more than one device`, so pass it explicitly.
@@ -109,6 +124,13 @@ Verified on the API 25 device: `HTTP 200 · {"ok":true,"service":"lilink-api",..
    `-Parallel`, or ternary `? :` so both keep working.
 7. **Reserved `$pid`.** In PowerShell `$pid` is read-only; a script that binds it dies with
    `无法覆盖变量 PID，因为该变量为只读变量`. Use `$appPid`.
+8. **An open notification shade hides the app.** A stray swipe leaves
+   `mCurrentFocus=Window{... NotificationShade}` and every later assertion fails with
+   "activity not focused" even though `am start` reported `Status: ok`. `probe.ps1` and
+   `flow.ps1` now run `cmd statusbar collapse` before launching.
+9. **Assertions must poll.** After tapping submit, the button shows a spinner until the
+   network returns; a single dump right after the tap sees no error text yet. `flow.ps1`
+   polls `-ExpectTimeoutSeconds` (default 10 s) instead of asserting once.
 
 ## First-build cost (cold)
 
