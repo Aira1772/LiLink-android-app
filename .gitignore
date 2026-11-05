@@ -1,0 +1,36 @@
+﻿# Gradle
+.gradle/
+build/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+*.hprof
+.kotlin/
+
+# Signing material — never commit
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+secrets.properties
+
+# Build outputs
+*.apk
+*.aab
+*.ap_
+!docs/**/*.apk
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Agent scratch (screenshots, ui dumps, logs)
+tools/agent/out/
