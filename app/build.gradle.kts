@@ -20,8 +20,11 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // The API host is fixed by the product; there is no build-time switching per flavour.
-        buildConfigField("String", "API_BASE_URL", "\"https://api.lilink.top/v1\"")
+        // Production host by default; a local stack is opt-in per build:
+        //   ./gradlew :app:assembleDebug -Plilink.apiBaseUrl=http://10.0.0.254:4000/v1
+        // BuildConfig is compiled in, so the value is baked into the APK rather than read at runtime.
+        val apiBaseUrl = (project.findProperty("lilink.apiBaseUrl") as String?) ?: "https://api.lilink.top/v1"
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     buildTypes {

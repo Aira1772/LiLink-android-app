@@ -93,6 +93,12 @@ foreach ($step in $Steps) {
             ($start | Where-Object { $_ -match 'TotalTime|Error' }) | ForEach-Object { Write-Host "  $_" }
             Start-Sleep -Seconds $WaitSeconds
         }
+        'clear' {
+            # Wipes the app sandbox: encrypted cookie store, cache, and any saved state.
+            Invoke-Adb @('shell', 'pm', 'clear', $appId) | Out-Null
+            Write-Host "  cleared $appId"
+            Start-Sleep -Milliseconds 500
+        }
         'tap' {
             $xml = Save-Screen "$Tag-$stepIndex" -Xml
             $point = Find-NodeCenterById -Path $xml -Id $arg
@@ -163,5 +169,7 @@ foreach ($step in $Steps) {
 }
 
 $final = Save-Screen "$Tag-final"
+$finalXml = Save-Screen "$Tag-final" -Xml
 Write-Host "FLOW OK ($($Steps.Count) steps)" -ForegroundColor Green
 Write-Host "  final screenshot: $final"
+Write-Host "  final hierarchy:  $finalXml"

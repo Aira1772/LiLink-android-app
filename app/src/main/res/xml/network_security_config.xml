@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Release policy: HTTPS only, platform trust store only. The Let's Encrypt ISRG Root X2 anchor
+    needed by Android 7.x is added programmatically in core/net/TlsTrust.kt, so it does not need to
+    be declared here.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

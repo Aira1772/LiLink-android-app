@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Debug-only override: a locally deployed API is served over plain HTTP on the LAN
+    (e.g. -Plilink.apiBaseUrl=http://10.0.0.254:4000/v1), which targetSdk 34 blocks by default.
+    Release builds keep the strict main/network_security_config.xml.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

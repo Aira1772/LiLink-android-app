@@ -205,7 +205,11 @@ private fun TermsRow(
     onOpenUrl: (String) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.Top) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag("register-terms"),
+        )
         Column(modifier = Modifier.padding(top = 12.dp)) {
             Text(
                 text = "我已阅读并同意",
