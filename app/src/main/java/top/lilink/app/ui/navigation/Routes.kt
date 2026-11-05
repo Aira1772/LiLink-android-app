@@ -1,11 +1,20 @@
 package top.lilink.app.ui.navigation
 
-/** Single place for route strings; typo'd routes fail at compile time instead of at runtime. */
+/**
+ * Single place for route strings; typo'd routes fail at compile time instead of at runtime.
+ *
+ * The four dashboard routes mirror the web shell tabs (`apps/web/.../AppShell.tsx`), so the bottom
+ * bar and the URL structure stay conceptually identical.
+ */
 object Routes {
     const val LOGIN = "login"
     const val REGISTER = "register"
     const val RESET_PASSWORD = "reset-password"
+
     const val HOME = "home"
+    const val MATCH = "match"
+    const val PROFILE = "profile"
+    const val CENTER = "center"
 
     /**
      * Login carries the page the user was on when the session died, so a 401 in the middle of a
@@ -16,7 +25,10 @@ object Routes {
     const val LOGIN_PATTERN = "$LOGIN?$ARG_REDIRECT={$ARG_REDIRECT}"
 
     /** Targets a redirect may point at; keeps a hand-typed route from opening anything unexpected. */
-    private val REDIRECT_TARGETS = setOf(HOME)
+    private val REDIRECT_TARGETS = setOf(HOME, MATCH, PROFILE, CENTER)
+
+    /** Routes that live inside the dashboard shell (header + tab bar). */
+    val DASHBOARD_ROUTES = REDIRECT_TARGETS
 
     fun login(redirect: String? = null): String =
         if (redirect != null && redirect in REDIRECT_TARGETS) {

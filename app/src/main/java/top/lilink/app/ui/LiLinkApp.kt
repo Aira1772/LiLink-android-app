@@ -1,6 +1,8 @@
 package top.lilink.app.ui
 
 import android.util.Log
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -8,9 +10,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -23,9 +28,14 @@ import top.lilink.app.feature.auth.RegisterScreen
 import top.lilink.app.feature.auth.RegisterViewModel
 import top.lilink.app.feature.auth.ResetPasswordScreen
 import top.lilink.app.feature.auth.ResetPasswordViewModel
+import top.lilink.app.feature.center.CenterScreen
 import top.lilink.app.feature.home.HomeScreen
 import top.lilink.app.feature.home.HomeViewModel
+import top.lilink.app.feature.match.MatchScreen
+import top.lilink.app.feature.profile.ProfileScreen
+import top.lilink.app.ui.components.DashboardScaffold
 import top.lilink.app.ui.navigation.Routes
+import top.lilink.app.ui.navigation.TabDestination
 
 @Composable
 fun LiLinkApp(container: AppContainer) {
@@ -67,6 +77,24 @@ fun LiLinkApp(container: AppContainer) {
     if (route == null) {
         SplashScreen()
         return
+    }
+
+    // One HomeViewModel serves all four tabs, so switching tabs never refetches or re-arms. It is only
+    // created once a dashboard route is on screen, which keeps a logged-out start free of network work.
+    val dashboardViewModel: HomeViewModel? = if (route in Routes.DASHBOARD_ROUTES) {
+        viewModel(
+            factory = viewModelFactory {
+                initializer {
+                    HomeViewModel(
+                        session = container.session,
+                        repository = container.homeRepository,
+                        reminders = container.reminderScheduler,
+                    )
+                }
+            },
+        )
+    } else {
+        null
     }
 
     NavHost(navController = navController, startDestination = route) {
@@ -136,25 +164,103 @@ fun LiLinkApp(container: AppContainer) {
         }
 
         composable(Routes.HOME) {
-            val viewModel: HomeViewModel = viewModel(
-                factory = viewModelFactory {
-                    initializer {
-                        HomeViewModel(
-                            session = container.session,
-                            repository = container.homeRepository,
-                            reminders = container.reminderScheduler,
-                        )
-                    }
-                },
-            )
-            HomeScreen(
-                viewModel = viewModel,
-                onLoggedOut = {
-                    navController.navigate(Routes.LOGIN) {
-                        popUpTo(0) { inclusive = true }
-                    }
-                },
-            )
+            DashboardTab(
+                navController = navController,
+                viewModel = checkNotNull(dashboardViewModel),
+                selected = TabDestination.HOME,
+            ) { padding ->
+                HomeScreen(
+                    viewModel = dashboardViewModel,
+                    onOpenProfile = { navController.navigateToTab(TabDestination.PROFILE) },
+                    onOpenMatch = { navController.navigateToTab(TabDestination.MATCH) },
+                    modifier = Modifier.padding(padding),
+                )
+            }
         }
+
+        composable(Routes.MATCH) {
+            DashboardTab(
+                navController = navController,
+                viewModel = checkNotNull(dashboardViewModel),
+                selected = TabDestination.MATCH,
+            ) { padding ->
+                MatchScreen(
+                    viewModel = dashboardViewModel,
+                    onOpenProfile = { navController.navigateToTab(TabDestination.PROFILE) },
+                    modifier = Modifier.padding(padding),
+                )
+            }
+        }
+
+        composable(Routes.PROFILE) {
+            DashboardTab(
+                navController = navController,
+                viewModel = checkNotNull(dashboardViewModel),
+                selected = TabDestination.PROFILE,
+            ) { padding ->
+                ProfileScreen(
+                    viewModel = dashboardViewModel,
+                    modifier = Modifier.padding(padding),
+                )
+            }
+        }
+
+        composable(Routes.CENTER) {
+            DashboardTab(
+                navController = navController,
+                viewModel = checkNotNull(dashboardViewModel),
+                selected = TabDestination.CENTER,
+            ) { padding ->
+                CenterScreen(
+                    viewModel = dashboardViewModel,
+                    onOpenProfile = { navController.navigateToTab(TabDestination.PROFILE) },
+                    onResetPassword = { navController.navigate(Routes.RESET_PASSWORD) },
+                    onLogout = {
+                        dashboardViewModel.logout {
+                            navController.navigate(Routes.LOGIN) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(padding),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Wraps a tab's content in the shared header and tab bar. The scaffold owns the bar insets, so the
+ * tab's own list only receives the content padding and stays scrollable underneath the bars.
+ */
+@Composable
+private fun DashboardTab(
+    navController: NavHostController,
+    viewModel: HomeViewModel,
+    selected: TabDestination,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    DashboardScaffold(
+        user = state.user,
+        selected = selected,
+        onSelectTab = { navController.navigateToTab(it) },
+        onResetPassword = { navController.navigate(Routes.RESET_PASSWORD) },
+        onLogout = {
+            viewModel.logout {
+                navController.navigate(Routes.LOGIN) {
+                    popUpTo(0) { inclusive = true }
+                }
+            }
+        },
+        content = content,
+    )
+}
+
+private fun NavHostController.navigateToTab(tab: TabDestination) {
+    navigate(tab.route) {
+        popUpTo(Routes.HOME) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }

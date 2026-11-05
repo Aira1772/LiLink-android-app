@@ -46,7 +46,7 @@ class AppContainer(context: Context) {
     val authApi = AuthApi(api, json)
 
     private val snapshotStore = SnapshotStore(SecureStore(appContext, "lilink.snapshot"), json)
-    val homeRepository = HomeRepository(api, snapshotStore)
+    val homeRepository = HomeRepository(api, snapshotStore, json)
     val reminderScheduler = RevealReminderScheduler(appContext)
 
     val session = SessionRepository(authApi, cookieJar) {

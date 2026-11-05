@@ -1,0 +1,53 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <!-- Dove carrying a heart envelope, traced from the web brand mark (public/icons/icon.svg). -->
+    <path
+        android:pathData="M40 28C60 59 96 73 126 90C148 103 157 120 151 140C166 133 173 115 184 106C194 98 211 101 216 113L228 121L211 123C199 128 199 146 194 166C187 193 166 205 137 207C106 209 80 222 62 239C71 222 88 211 107 204C79 212 46 217 24 211C57 213 101 195 124 175C106 171 94 160 89 149C72 142 61 130 59 115C48 103 42 85 44 68C37 55 36 41 40 28Z"
+        android:strokeColor="#74685C"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4" />
+    <path
+        android:pathData="M44 68C60 91 83 104 104 108M59 115C72 126 88 132 107 135M89 149C97 153 106 156 114 157"
+        android:strokeColor="#74685C"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+    <path
+        android:pathData="M63 218C80 208 97 205 117 202"
+        android:strokeColor="#74685C"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+    <path
+        android:pathData="M211 115L228 121L211 123"
+        android:strokeColor="#74685C"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+    <path
+        android:pathData="M198.8 112a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0Z"
+        android:fillColor="#74685C" />
+    <group
+        android:pivotX="216"
+        android:pivotY="150"
+        android:rotation="7">
+        <path
+            android:pathData="M188 126H247V172H188Z"
+            android:fillColor="#FAF9F3"
+            android:strokeColor="#74685C"
+            android:strokeLineJoin="round"
+            android:strokeWidth="3.7" />
+        <path
+            android:pathData="M189 128L213 147Q217 151 221 147L246 128"
+            android:strokeColor="#74685C"
+            android:strokeLineCap="round"
+            android:strokeWidth="3" />
+        <path
+            android:pathData="M217 143C208 133 197 144 217 158C237 144 226 133 217 143Z"
+            android:fillColor="#74685C" />
+    </group>
+</vector>
