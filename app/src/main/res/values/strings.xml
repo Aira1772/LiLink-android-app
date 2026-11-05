@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LiLink</string>
+
+    <!-- Reveal reminder. Copy never names the partner or any contact detail: it shows on the lock screen. -->
+    <string name="reveal_channel_name">揭晓提醒</string>
+    <string name="reveal_channel_description">匹配结果揭晓前 10 分钟提醒你，不包含对方信息。</string>
+    <string name="reveal_notification_title">本周匹配有结果了</string>
+    <string name="reveal_notification_before">还有不到 10 分钟揭晓，打开 LiLink 等待本轮结果。</string>
+    <string name="reveal_notification_now">揭晓时间到了，打开 LiLink 查看本轮结果。</string>
 </resources>

@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -62,7 +63,14 @@ fun LiLinkTextField(
             },
             textStyle = MaterialTheme.typography.bodyLarge,
             visualTransformation = visualTransformation,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = keyboardType,
+                imeAction = imeAction,
+                // Emails, codes and passwords are never sentence-cased; an auto-capitalised first
+                // letter silently turns a valid login into a failed one on IMEs that guess wrongly.
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+            ),
             trailingIcon = trailingIcon,
             shape = RoundedCornerShape(LiLinkRadius.Field),
             colors = TextFieldDefaults.colors(

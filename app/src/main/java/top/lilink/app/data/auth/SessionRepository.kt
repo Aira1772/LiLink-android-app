@@ -10,10 +10,14 @@ import top.lilink.app.core.net.PersistentCookieJar
 /**
  * Owns "who is signed in". The cookie jar is the source of truth; [user] is the in-memory mirror
  * that screens observe, and it is refilled from `/auth/me` on cold start.
+ *
+ * [onSessionCleared] is the seam that keeps other caches honest: a cached home snapshot and a
+ * booked alarm describe one account, so both die together with the cookie (logout or a 401).
  */
 class SessionRepository(
     private val authApi: AuthApi,
     private val cookieJar: PersistentCookieJar,
+    private val onSessionCleared: () -> Unit = {},
 ) {
     private val _user = MutableStateFlow<AuthUser?>(null)
     val user: StateFlow<AuthUser?> = _user.asStateFlow()
@@ -55,5 +59,6 @@ class SessionRepository(
     fun clear() {
         _user.value = null
         cookieJar.clear()
+        onSessionCleared()
     }
 }
