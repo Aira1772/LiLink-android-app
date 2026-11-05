@@ -3,7 +3,10 @@
 LiLink（校园里的，认真相遇）的 **Android 原生客户端**。Kotlin + Jetpack Compose，不套 WebView，直接对话现有 `https://api.lilink.top/v1` 接口。
 
 - 产品与 Web 端：LiLink 主仓
-- 实施方案：[docs/plans/2026-11-05-android-app.md](docs/plans/2026-11-05-android-app.md)
+- 概览与进度：[docs/overview.md](docs/overview.md)
+- 构建 / 装机 / 调试：[docs/debugging.md](docs/debugging.md)
+- 提交记录说明：[docs/commits.md](docs/commits.md)
+- 完整实施方案：[docs/plans/2026-11-05-android-app.md](docs/plans/2026-11-05-android-app.md)
 - 本地服务端联调：[docs/local-api.md](docs/local-api.md)（自带 Postgres 16 + NestJS API，验证码直接可见）
 - 分发：GitHub Releases 纯 APK（不上架应用商店，无内购，App 内无支付）
 

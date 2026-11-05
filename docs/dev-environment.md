@@ -1,4 +1,6 @@
-# Dev environment — verified 2026-11-05
+﻿# Dev environment — verified 2026-11-05
+
+> 日常命令见 [debugging.md](debugging.md)；本文只记录一次性安装过程与踩坑。
 
 Everything below was verified by building and launching the P0 smoke APK on
 physical devices. No Android Studio is used anywhere.
@@ -139,3 +141,4 @@ Verified on the API 25 device: `HTTP 200 · {"ok":true,"service":"lilink-api",..
 | Gradle wrapper bootstrap | 3m 59s |
 | `:app:assembleDebug` (downloads AGP/Kotlin/Compose) | 2m 07s |
 | Incremental `assembleDebug` | ~20s |
+

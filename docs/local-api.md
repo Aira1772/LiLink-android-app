@@ -1,4 +1,6 @@
-# 本地服务端（用于客户端联调）
+﻿# 本地服务端（用于客户端联调）
+
+> 快速命令见 [debugging.md](debugging.md) 第 4 节。
 
 主仓 `LiLink-main` 默认面向托管环境，但整套服务可以在本机跑起来。这套本地栈的用途只有一个：
 **让 Android 客户端对着可随意重置、可看到验证码的 API 联调**，不参与任何发布流程。
@@ -80,3 +82,4 @@ $env:JAVA_HOME = 'C:\Dev_Env\Jdk21'
   `npm run dev:web`。
 - 没有匹配周期/优惠券数据集；需要造数据时用 `db:seed`（要求 `SEED_TEST_PASSWORD`）或
   `apps/api/scripts/create-match-cycle.mjs`。
+

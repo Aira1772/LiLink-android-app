@@ -1,0 +1,108 @@
+# 项目概览
+
+LiLink（校园里的，认真相遇）的 **Android 原生客户端**：Kotlin + Jetpack Compose，不用 WebView 套壳，
+直接调用现有 `https://api.lilink.top/v1`。
+
+## 为什么是原生
+
+| 理由 | 具体收益 |
+| --- | --- |
+| 揭晓提醒 | 匹配结果固定在周二 21:00 揭晓，本地通知是唯一不依赖服务端的触达手段 |
+| 分享 | Android WebView 没有 `navigator.share`，原生才能拉起系统分享面板 |
+| 体感 | 返回键、状态栏、滚动惯性、输入法行为都由系统负责 |
+| 依赖 | 不依赖 Chrome/Play 服务，国内 ROM 与无 GMS 设备可用（已在无 GMS 的 API 25 上验证） |
+
+## 硬约束
+
+| 项 | 值 | 说明 |
+| --- | --- | --- |
+| minSdk | **23** | 硬需求。已在 API 25 真机验证（需内置 ISRG Root X2，见下） |
+| targetSdk / compileSdk | 34 | 因此要处理 `POST_NOTIFICATIONS`、精确闹钟限制、前台服务类型 |
+| 服务端 | **零改动** | 本仓只是现有 API 的客户端；不加接口、不改响应、不加 `assetlinks.json` |
+| 分发 | GitHub Releases 纯 APK | 不上架应用商店，无内购 |
+| 支付 | App 内无 | VIP 只读；购买/激活跳系统浏览器 |
+
+## 技术栈
+
+| 组件 | 版本 |
+| --- | --- |
+| AGP / Gradle | 8.7.3 / 8.9（wrapper） |
+| Kotlin / Compose BOM | 2.0.21 / 2024.10.01 |
+| 导航 / 序列化 | navigation-compose 2.8.4 / kotlinx-serialization 1.7.3 |
+| 网络 | OkHttp 4.12.0（手写 `ApiClient`，不引 Retrofit） |
+| JVM target | 17（`coreLibraryDesugaring` 兜住 minSdk 23 缺的 `java.time`） |
+| applicationId | `top.lilink.app`（debug 加 `.debug` 后缀，可与正式包共存） |
+
+## 代码结构
+
+```
+app/src/main/java/top/lilink/app/
+├── LiLinkApplication.kt      Application，持有 AppContainer
+├── AppContainer.kt           手写 DI：Json / SecureStore / CookieJar / OkHttp / ApiClient / 仓库
+├── MainActivity.kt           唯一 Activity，enableEdgeToEdge + testTagsAsResourceId
+├── core/
+│   ├── net/                  ApiClient、错误文案映射、PersistentCookieJar、TlsTrust（补信任锚）
+│   ├── security/             SecureStore（AndroidKeyStore AES/GCM）
+│   └── WebLinks.kt           跳浏览器的 URL 常量（条款/隐私/VIP/一对一）
+├── data/auth/                AuthDtos、AuthApi、SessionRepository
+├── feature/auth/             登录 / 注册 / 找回密码 + 各自 ViewModel
+├── feature/home/             首页占位屏（P3 换成真实首页）
+└── ui/                       LiLinkApp(NavHost)、Splash、theme（Colors/Typography/Tokens）、
+                              components（Button/Input/Card/States）、navigation/Routes
+```
+
+依赖方向：`feature → data → core`。全部在单模块 `:app` 内，P2 页面变多后再拆 Gradle 模块。
+
+## 阶段划分与进度
+
+| 阶段 | 内容 | 人日 | 状态 |
+| --- | --- | --- | --- |
+| **P0 地基** | CLI 工具链、Gradle 骨架、`tools/agent` 取证脚本、真机跑通 | 3 | ✅ 完成 |
+| **P1 骨架与认证** | 设计系统、导航、通用态、会话/缓存/提醒、登录、注册、找回 | 14.5 | 🟡 约 80% |
+| **P2 资料** | 名片、问卷全题型、硬性条件、联系方式 | 13 | ⬜ |
+| **P3 匹配主环** | 首页、意向弹层、我的匹配、历史 | 10 | ⬜ |
+| **P4 权益** | 用户中心、优惠券动态码、邀请、VIP、学历 | 9.5 | ⬜ |
+| **P5 打磨与分发** | 离线/错误态、R8、深链、更新检查、README | 4 | ⬜ |
+| | | **54** | |
+
+1 人全职 ≈ 12.5 周；P0–P3（40.5 人日）即可形成「能注册 → 能填资料 → 能报名 → 能看匹配」的核心闭环。
+
+### P1 明细
+
+| 项 | 状态 |
+| --- | --- |
+| 设计系统（令牌 + 12 个原子组件） | ✅ |
+| 导航骨架（NavHost + 启动态恢复） | ✅ |
+| 通用态（加载/空/错误/提示条） | ✅ |
+| 会话（CookieJar 加密落盘 + `/auth/me` 恢复） | ✅ |
+| 登录 / 注册 / 找回密码 | ✅ |
+| 首屏快照缓存 | ⬜ |
+| 全局 401 → 回登录并保留目标页 | ⬜ |
+| 揭晓时刻本地提醒 | ⬜ |
+
+## 已验证的事实
+
+| 项 | 证据 |
+| --- | --- |
+| 线上 API 可达 | 两台真机 `HTTP 200 {"ok":true,"service":"lilink-api"}` |
+| Android 7.x 握手 | 系统信任库缺 Let's Encrypt 2025 代中间根，故随包内置 ISRG Root X2 自签根（`res/raw/isrg_root_x2.pem` + `TlsTrust`），验证通过 |
+| 登录链路 | 登录 → 首页 → 冷重启仍登录（Cookie 解密成功）→ 退出 → 错误密码显示「邮箱或密码不正确。」 |
+| 注册链路 | 全脚本驱动：邮箱 → 取码 → 填码/密码 → 勾条款 → 提交 → 进入首页（本地 API 的 `devCode` 被正则抓取回填） |
+| 窄屏 | 480×1120（约 320dp 宽）版式无截断 |
+
+## 未验证 / 已知缺口
+
+- **没有在 API 23 上跑过**：minSdk 23 只用 API 25 与 API 34 两代真机覆盖（API 23 模拟器镜像约 800 MB，未装）。
+- 没有推送：揭晓靠 `AlarmManager` 本地通知 + `WorkManager` 轮询（P1 未做）。
+- 包名 `top.lilink.app` 尚未最终确认。
+- 仓库尚未配置 remote，也没有 release 签名与 CI 流水线（P5）。
+
+## 文档索引
+
+| 文档 | 用途 |
+| --- | --- |
+| [plans/2026-11-05-android-app.md](plans/2026-11-05-android-app.md) | 完整实施方案（架构、页面工时、机制、风险、决策点） |
+| [commits.md](commits.md) | 每次提交做了什么、为什么 |
+| [debugging.md](debugging.md) | 构建、装机、脚本、本地服务端、常见故障 |
+| [local-api.md](local-api.md) | 本地 Postgres + NestJS 的启停与账号 |
+| [dev-environment.md](dev-environment.md) | 一次性工具链安装过程与踩坑记录 |
