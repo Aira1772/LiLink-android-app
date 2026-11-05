@@ -12,7 +12,40 @@
 
 ---
 
-## `a2a24f7` feat(p1): cache the home screen, recover from 401, and remind at reveal
+## `26fb505` feat(p1): lay the app out like the web mobile shell
+
+**为什么**：P1 的首页只是一个卡片，而网站移动端早就有页头、四个标签和完整的首页信息顺序。
+两个客户端读同一份服务端数据，排版却完全不同，用户从浏览器换到 App 会重新学习一遍；
+先把版式对齐，之后 P2/P4 的功能才有地方生长。
+
+**改了什么**
+
+- `ui/components/DashboardScaffold`：60dp 页头（鸽标 + LiLink + 头像菜单）与 72dp 四格底栏，
+  各自负责自己的状态栏/导航栏 inset；选中格用 `BrandTint` 胶囊底。
+- `ui/navigation/Destinations`：`TabDestination`（首页 / 我的匹配 / 我的资料 / 用户中心）被底栏和 NavHost 共用；
+  `Routes` 增加三个路由，`LiLinkApp` 用 `popUpTo(HOME){saveState}` + `restoreState` 切换，保留各页滚动位置。
+- `feature/home`：问候、活动轮播（3 张，5 秒自动翻页 + 指示点）、本周匹配卡（状态、代号、倒计时、意向、
+  揭晓提醒行、主操作）、三步骤参与指引与说明弹层。
+- `feature/home/JoinIntentSheet`：底部弹层选择 `FRIEND` / `DATE` / `BOTH`，与服务端 `WEEKLY_INTENTS` 一致。
+- `feature/match`、`feature/profile`、`feature/center`：照网站的版式先出结构（参与条、来信空态、过往记录、
+  资料分组、VIP 卡、我的权益），编辑与问卷仍标注为后续阶段。
+- 资源：网站的活动图与来信插画复制进 `drawable-nodpi`；鸽标和标签图标改写为矢量，不引入位图。
+
+**怎么验证**：`tools/agent/build.ps1 -Quiet` 通过；`assembleDebug` + `testDebugUnitTest` 通过。
+真机（Xperia API 34、Alps API 25 480×1120）用 `flow.ps1` 依次点四个标签截图：四页都按网站结构呈现、
+小屏无截断；头像菜单可开可关；首页指引弹层可开；意向弹层在 `uiautomator` 里可见可点。
+造一条 `revealAt` 在 25 分钟后的 cycle 后，首页显示报名成功、倒计时按秒走、提醒时间已排。
+
+**取舍**
+
+- 「模仿布局，不模仿尺寸」：页边距、圆角、字号走本仓令牌（20dp / 16dp / 19–26sp），
+  不照抄网站 px，免得 480×1120 的小屏被大字号挤爆。
+- 未提交问卷时首页主按钮是「去完成匹配资料」而不是「修改匹配意向」：服务端本来就拒绝
+  （`Submit a complete questionnaire before opting into matching.`），与其让用户点了才报错，不如直接指向缺的那一步。
+- 弹层里的英文校验信息一律折叠成中文兜底文案，只放行含中文的服务端提示。
+
+---
+
 
 **为什么**：P1 收尾的三件事都是「离线/掉线/没人看着手机」时的体验缺口——冷启动必须先联网才显示内容，
 离线时看起来像没登录；14 天 Cookie 中途失效只会顶一条错误横幅，用户不知道要重新登录；

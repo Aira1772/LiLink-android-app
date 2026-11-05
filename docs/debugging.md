@@ -160,6 +160,10 @@ adb -s HQ625X4B01 logcat -d -v time LiLink.Session:D *:S
 | 数据库里 `revealAt` 比预期晚 8 小时 | `timestamp(3)` 无时区，本地 `now()` 被当成 UTC | SQL 写 `(now() AT TIME ZONE 'UTC')` |
 | `adb devices` 缺设备 | 未授权 / 掉线 | 重插、`adb kill-server && adb start-server`；多设备时必须 `-Serial` |
 | 构建卡在下载 | Gradle 分发或依赖首次拉取 | 等首次 3–4 分钟；`gradle.properties` 已开 caching/parallel |
+| 首页显示「当前展示的是缓存内容」但 `curl 127.0.0.1:4000/v1/health` 正常 | 重新安装 App 后 `adb reverse` 丢失，设备侧连不到 4000 | 每台设备重跑 `adb -s <serial> reverse tcp:4000 tcp:4000`，再在首页点「刷新」 |
+| 底部弹层 / 对话框里的 `tap:<tag>` 找不到 | 弹层跑在独立 window，`MainActivity` 上的 `testTagsAsResourceId` 不生效 | 该弹层根节点自行声明 `Modifier.semantics { testTagsAsResourceId = true }`（`JoinIntentSheet` 已加）；或者改用 `tapText:` |
+| 点「修改匹配意向」提示「请先完成「资料」中的问卷」 | 服务端要求已提交问卷才允许改参与状态 | 正常行为；未提交问卷时首页只给「去完成匹配资料」入口 |
+| `remote object ... not found` / 库表里没有 `Session` | 会话是无状态 JWT Cookie，服务端不落库 | 造 401 改 `apps/api/.env` 的 `JWT_SECRET` 后重启 API（见 §5） |
 
 ## 6. 日志
 

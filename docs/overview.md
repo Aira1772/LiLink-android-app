@@ -48,10 +48,18 @@ app/src/main/java/top/lilink/app/
 ├── data/auth/                AuthDtos、AuthApi、SessionRepository
 ├── data/home/                HomeDtos、HomeSnapshot、SnapshotStore、HomeRepository（快照缓存）
 ├── feature/auth/             登录 / 注册 / 找回密码 + 各自 ViewModel
-├── feature/home/             首页（问候、本周匹配倒计时、揭晓提醒）+ ViewModel + 纯格式化函数
+├── feature/home/             首页（问候、活动轮播、本周匹配卡、参与指引）+ 意向弹层 + ViewModel
+├── feature/match/            我的匹配（本周参与条、来信空态、过往记录）
+├── feature/profile/          我的资料（身份卡 + 关于我 / 生活习惯 / 择偶期待分组）
+├── feature/center/           用户中心（身份卡、VIP 卡、我的权益、账号操作）
 └── ui/                       LiLinkApp(NavHost)、Splash、theme（Colors/Typography/Tokens）、
-                              components（Button/Input/Card/States）、navigation/Routes
+                              components（Button/Input/Card/States/DashboardScaffold）、
+                              navigation（Routes / Destinations）
 ```
+
+界面结构对齐网站移动端（`LiLink-main/apps/web/src/app/dashboard`）：同一套页头（品牌鸽标 + 头像菜单）、
+同一组四个底部标签（首页 / 我的匹配 / 我的资料 / 用户中心）、同一份首页信息顺序（问候 → 活动卡 → 本周
+匹配卡 → 参与指引）。尺寸不用网站像素值，而是走本仓令牌（20dp 页边距、16dp 卡片圆角、19–26sp 衬线标题）。
 
 依赖方向：`feature → data → core`。全部在单模块 `:app` 内，P2 页面变多后再拆 Gradle 模块。
 
@@ -68,6 +76,9 @@ app/src/main/java/top/lilink/app/
 | | | **54** | |
 
 1 人全职 ≈ 12.5 周；P0–P3（40.5 人日）即可形成「能注册 → 能填资料 → 能报名 → 能看匹配」的核心闭环。
+
+> 界面先行：四个标签页的版式已按网站移动端排好（首页可报名/改意向、我的匹配、我的资料、用户中心），
+> 但 P2/P4 的编辑、问卷、优惠券、VIP 激活仍是占位——排版完成不等于功能完成。
 
 ### P1 明细
 
@@ -99,6 +110,8 @@ app/src/main/java/top/lilink/app/
 | 提醒去重 | 同一 cycle 的闹钟重复投递只发一次通知（`already notified`），换 cycle 才会再次提醒 |
 | WorkManager 兜底 | API 34 与 API 25 上都观察到 15 分钟周期任务真实执行：`LiLink.Reminder: worker started` → `GET /v1/me/dashboard → 200` → `Worker result SUCCESS` |
 | 时区 | 同一份数据在 UTC（Xperia）与 UTC+8（Alps）两台设备上都显示本地时间 |
+| 网站移动端布局 | 页头（鸽标 + LiLink + 头像菜单）、四标签底栏、首页 问候 / 活动卡 / 本周匹配卡 / 三步骤指引 与网站一致；两台设备均截图核对，480×1120 无截断 |
+| 意向弹层 | 底部弹层三选一（认识朋友 / 约会 / 都可以）可交互；未提交问卷时首页不给入口，服务端拒绝时提示「请先完成「资料」中的问卷，再参加本轮匹配。」 |
 
 ## 未验证 / 已知缺口
 
