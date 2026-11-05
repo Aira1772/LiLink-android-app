@@ -90,7 +90,57 @@ adb -s HQ625X4B01 reverse tcp:4000 tcp:4000
 测试账号：`android.test1@nefu.edu.cn / LocalTest123`、`android.test2@nefu.edu.cn / Android123`。
 完整说明见 [local-api.md](local-api.md)。
 
-## 5. 故障排查
+## 5. 验证提醒、401 与快照缓存
+
+三者的共同前提：本机 API 起着、设备 `adb reverse tcp:4000 tcp:4000`、包里 `-Plilink.apiBaseUrl=http://127.0.0.1:4000/v1`。
+
+**揭晓提醒**——线上库造不出数据，本地库直接写一条本周的 cycle（`tools/agent/out/p1-cycle.sql` 是现成模板）：
+
+```powershell
+& 'C:\Dev_Env\pgsql16\bin\psql.exe' -U postgres -d lilink -f tools\agent\out\p1-cycle.sql
+```
+
+注意 Prisma 的 `DateTime` 落成 `timestamp(3)` **无时区**，SQL 里必须写 `(now() AT TIME ZONE 'UTC')`，
+否则 +08:00 服务器会把「13 分钟后」写成 8 小时后。
+
+```powershell
+# 闹钟挂上了没有：window=0 表示精确闹钟，window=+15m0s0ms 表示降级窗口
+adb -s HQ625X4B01 shell "dumpsys alarm | grep -i -A4 lilink"
+# API 34 默认不给精确闹钟权限，想验证精确分支就先手动授予（等价于用户在设置里打开）
+adb -s HQ625X4B01 shell "cmd appops set top.lilink.app.debug SCHEDULE_EXACT_ALARM allow"
+# 手动投递一次（receiver 是 exported=false，普通 shell 广播会被丢掉，必须 su）
+adb -s HQ625X4B01 shell "su -c 'am broadcast -a top.lilink.app.action.REVEAL_REMINDER -n top.lilink.app.debug/top.lilink.app.core.reminder.RevealAlarmReceiver --es extra_cycle_id <cycleId>'"
+adb -s HQ625X4B01 logcat -d -v time LiLink.Reminder:D *:S
+```
+
+`dumpsys notification --noredact | grep -i top.lilink` 能看到通知记录；正文只允许出现「本周匹配有结果了」这类文案，
+**不允许出现对方姓名/联系方式**。
+
+```powershell
+# WorkManager 兜底：看下一次计划运行时间与是否真的跑过
+adb -s HQ625X4B01 shell "dumpsys jobscheduler | grep -A6 'JOB #u0a408'"
+adb -s HQ625X4B01 logcat -d -v time LiLink.Reminder:D WM-WorkerWrapper:I *:S
+```
+
+注意 `cmd jobscheduler run -f <pkg> <jobId>` 在本机实测**不可靠**：JobScheduler 会执行一次并重新排队，
+但 WorkManager 那份 `SystemIdInfo` 里的 system id 随之漂移，`doWork` 并不会被调用（日志里什么都没有）。
+要看兜底是否真的执行，直接等 15 分钟周期，或看 `WM-WorkerWrapper: Worker result` 那一行。
+
+**全局 401**——把服务端的签名密钥换掉即可让现有 Cookie 立刻失效（改完记得改回来）：
+
+```powershell
+# apps/api/.env 里临时改 JWT_SECRET，重启 API，然后在首页点「刷新」
+adb -s HQ625X4B01 logcat -d -v time LiLink.Session:D *:S
+# 期望：session expired on home, returning to login → 登录后 signed in, continuing to home (redirect=home)
+```
+
+**首屏快照缓存**——停掉 API 后冷启动，应直接看到上一次的内容加缓存横幅，而不是登录页：
+
+```powershell
+.\tools\agent\probe.ps1 -Serial HQ625X4B01 -Fresh -Expect '当前展示的是缓存内容'
+```
+
+## 6. 故障排查
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -101,6 +151,13 @@ adb -s HQ625X4B01 reverse tcp:4000 tcp:4000
 | `pg_ctl start` 之后命令一直不返回，杀掉后库连不上 | 前台启动的 postgres 是命令的子进程，连带被杀 | `Start-Process -FilePath pg_ctl.exe -WindowStyle Hidden ...` 让服务脱离 |
 | `no node with resource-id ...` | 页面在登录态、不在期望的屏幕 | 流程第一步加 `clear`（`pm clear`）或先 `tap:home-logout` |
 | 点击坐标算出来了但没反应 | Compose 语义节点在键盘遮挡区 / 滚出屏幕 | 先 `key:BACK` 收起键盘，或先 `swipe` |
+| 邮箱被输入法改成 `Android@...` | 输入法按句首大写 | 字段已声明 `KeyboardCapitalization.None` + 关自动纠错；脚本里仍建议 `type:` 小写后再核对 |
+| `am broadcast` 显示 `Broadcast completed` 但通知没出来 | receiver `exported=false`，shell（uid 2000）的广播被丢弃 | 用 `su -c 'am broadcast ...'`；或直接等真闹钟 |
+| 闹钟到点没响，`dumpsys alarm` 里还在 | API 31+ 未授予精确闹钟，走 15 分钟窗口，系统会延后 | 正常行为；要准点就 `cmd appops set <pkg> SCHEDULE_EXACT_ALARM allow`，或靠 `RevealSyncWorker` 兜底 |
+| `cmd jobscheduler run -f` 说 Running 但 worker 没动 | 强制运行会让 JobScheduler 换新 id，与 WorkManager 的 `SystemIdInfo` 对不上 | 别用强制运行验证兜底，等 15 分钟周期，或看 `WM-WorkerWrapper: Worker result` |
+| 后台任务日志里 `worker synced cycle=none` | 服务端已把该 cycle 翻成 `REVEALED`，不再算「本周」 | 造数据时把 `revealAt` 设在未来 3–10 分钟，别设成过去 |
+| 杀掉后台 job 后 4000 端口仍被占用 | 后台 pwsh 的 node 子进程成了孤儿 | `$p=(Get-NetTCPConnection -LocalPort 4000 -State Listen).OwningProcess; Stop-Process -Id $p -Force` |
+| 数据库里 `revealAt` 比预期晚 8 小时 | `timestamp(3)` 无时区，本地 `now()` 被当成 UTC | SQL 写 `(now() AT TIME ZONE 'UTC')` |
 | `adb devices` 缺设备 | 未授权 / 掉线 | 重插、`adb kill-server && adb start-server`；多设备时必须 `-Serial` |
 | 构建卡在下载 | Gradle 分发或依赖首次拉取 | 等首次 3–4 分钟；`gradle.properties` 已开 caching/parallel |
 

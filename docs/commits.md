@@ -12,6 +12,38 @@
 
 ---
 
+## `a2a24f7` feat(p1): cache the home screen, recover from 401, and remind at reveal
+
+**为什么**：P1 收尾的三件事都是「离线/掉线/没人看着手机」时的体验缺口——冷启动必须先联网才显示内容，
+离线时看起来像没登录；14 天 Cookie 中途失效只会顶一条错误横幅，用户不知道要重新登录；
+而揭晓（周二 21:00）是整个产品最重要的一次「到点」，没有推送通道，本地闹钟是唯一触达手段。
+
+**改了什么**
+
+- `data/home/`：`HomeDtos`（**故意不给 `participants` 建模**，对方的邮箱/联系方式在类型层面就进不了快照）、
+  `HomeSnapshot`、`SnapshotStore`（复用 `SecureStore` 的 AES/GCM）、`HomeRepository`
+  （`/me/page-bootstrap/home` 全量刷新 + `/me/dashboard` 轻量刷新）。
+- `core/reminder/`：`RevealReminderScheduler`（有精确闹钟权限就 `setExactAndAllowWhileIdle`，
+  否则 `setWindow(…, 15min)`；距揭晓不足 10 分钟时才打开 App，就把闹钟挂在揭晓时刻而不是过去的时间点）、
+  `RevealNotifier`、`RevealAlarmReceiver`（一个 cycle 只提醒一次，过期 cycle 直接忽略）、
+  `BootReceiver`（开机/覆盖安装后重挂）、`RevealSyncWorker` + 15 分钟周期兜底。
+- `core/net/SessionSignals` + `ApiClient`：只有 `/me*` 的 401 触发全局登出信号；
+  `/auth/login` 的 401（密码错）仍然只是表单错误。
+- `ui/navigation/Routes` 带 `redirect` 参数，`LiLinkApp` 收到信号后回登录页，登录成功再跳回原页面。
+- `HomeScreen` / `HomeViewModel` 替换掉占位屏：问候、本周匹配、倒计时、报名状态、提醒开关、离线横幅。
+- `Inputs`：邮箱输入不再被输入法按句首大写（`KeyboardCapitalization.None` + 关自动纠错）。
+
+**怎么验证**：`ReminderScheduleTest`（4 例）+ `HomeFormatTest`（7 例）先过；
+真机上停掉本地 API 冷启动 → 缓存卡 + 「当前展示的是缓存内容」横幅；换掉服务端 `JWT_SECRET` 让 Cookie 失效 →
+两台设备都回登录页且 `redirect=home`，重新登录后回首页；API 25 精确闹钟在揭晓前 10 分钟与揭晓时刻各验证一次，
+API 34 默认 `window=+15m0s0ms`、`appops` 授予后 `window=0 exactAllowReason=permission` 并准点投递；
+两台设备都观察到 WorkManager 周期任务真实执行。
+
+**取舍**：快照只存「用户 + 本周周期 + 券数 + 是否有匹配」这几个字段，宁可首页信息少一点，
+也不把对方任何资料落到磁盘；提醒只做本地通知，不做「揭晓页自动刷新」这类后台拉起。
+
+---
+
 ## `97b78ad` feat(dev): run against a local API stack, not only production
 
 **为什么**：对着线上接口调试有三处硬伤——不能造数据、改完库不能重置、注册验证码要真收邮件。

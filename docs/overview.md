@@ -41,12 +41,14 @@ app/src/main/java/top/lilink/app/
 ├── AppContainer.kt           手写 DI：Json / SecureStore / CookieJar / OkHttp / ApiClient / 仓库
 ├── MainActivity.kt           唯一 Activity，enableEdgeToEdge + testTagsAsResourceId
 ├── core/
-│   ├── net/                  ApiClient、错误文案映射、PersistentCookieJar、TlsTrust（补信任锚）
+│   ├── net/                  ApiClient、错误文案映射、PersistentCookieJar、TlsTrust（补信任锚）、SessionSignals
 │   ├── security/             SecureStore（AndroidKeyStore AES/GCM）
+│   ├── reminder/             揭晓提醒：RevealReminderScheduler / Notifier / AlarmReceiver / BootReceiver / SyncWorker
 │   └── WebLinks.kt           跳浏览器的 URL 常量（条款/隐私/VIP/一对一）
 ├── data/auth/                AuthDtos、AuthApi、SessionRepository
+├── data/home/                HomeDtos、HomeSnapshot、SnapshotStore、HomeRepository（快照缓存）
 ├── feature/auth/             登录 / 注册 / 找回密码 + 各自 ViewModel
-├── feature/home/             首页占位屏（P3 换成真实首页）
+├── feature/home/             首页（问候、本周匹配倒计时、揭晓提醒）+ ViewModel + 纯格式化函数
 └── ui/                       LiLinkApp(NavHost)、Splash、theme（Colors/Typography/Tokens）、
                               components（Button/Input/Card/States）、navigation/Routes
 ```
@@ -58,7 +60,7 @@ app/src/main/java/top/lilink/app/
 | 阶段 | 内容 | 人日 | 状态 |
 | --- | --- | --- | --- |
 | **P0 地基** | CLI 工具链、Gradle 骨架、`tools/agent` 取证脚本、真机跑通 | 3 | ✅ 完成 |
-| **P1 骨架与认证** | 设计系统、导航、通用态、会话/缓存/提醒、登录、注册、找回 | 14.5 | 🟡 约 80% |
+| **P1 骨架与认证** | 设计系统、导航、通用态、会话/缓存/提醒、登录、注册、找回 | 14.5 | ✅ 完成 |
 | **P2 资料** | 名片、问卷全题型、硬性条件、联系方式 | 13 | ⬜ |
 | **P3 匹配主环** | 首页、意向弹层、我的匹配、历史 | 10 | ⬜ |
 | **P4 权益** | 用户中心、优惠券动态码、邀请、VIP、学历 | 9.5 | ⬜ |
@@ -76,9 +78,9 @@ app/src/main/java/top/lilink/app/
 | 通用态（加载/空/错误/提示条） | ✅ |
 | 会话（CookieJar 加密落盘 + `/auth/me` 恢复） | ✅ |
 | 登录 / 注册 / 找回密码 | ✅ |
-| 首屏快照缓存 | ⬜ |
-| 全局 401 → 回登录并保留目标页 | ⬜ |
-| 揭晓时刻本地提醒 | ⬜ |
+| 首屏快照缓存 | ✅ |
+| 全局 401 → 回登录并保留目标页 | ✅ |
+| 揭晓时刻本地提醒 | ✅ |
 
 ## 已验证的事实
 
@@ -89,11 +91,22 @@ app/src/main/java/top/lilink/app/
 | 登录链路 | 登录 → 首页 → 冷重启仍登录（Cookie 解密成功）→ 退出 → 错误密码显示「邮箱或密码不正确。」 |
 | 注册链路 | 全脚本驱动：邮箱 → 取码 → 填码/密码 → 勾条款 → 提交 → 进入首页（本地 API 的 `devCode` 被正则抓取回填） |
 | 窄屏 | 480×1120（约 320dp 宽）版式无截断 |
+| 首屏快照缓存 | 两台设备停掉 API 后冷启动：直接渲染缓存的本周卡与倒计时，横幅「当前展示的是缓存内容，联网后会自动更新。」，不落回登录页 |
+| 全局 401 | 两台设备会话失效时点「刷新」→ 自动回登录页并带上 `redirect=home`；重新登录后直接回首页（`LiLink.Session` 日志：`session expired on home, returning to login` / `signed in, continuing to home (redirect=home)`） |
+| 揭晓提醒（提前量） | API 25：提醒时间 = 揭晓 − 10 分钟，22:10:45 准点弹出「还有不到 10 分钟揭晓…」 |
+| 揭晓提醒（窗口内打开） | 距揭晓不足 10 分钟才打开 App 时改为在揭晓时刻提醒（22:25:58 准点，「揭晓时间到了…」），不再出现「显示已开启但没挂闹钟」 |
+| 揭晓提醒（API 34 降级） | `SCHEDULE_EXACT_ALARM` 默认不授予 → `dumpsys alarm` 显示 `window=+15m0s0ms`；用 `cmd appops set ... allow` 授予后变成 `window=0 exactAllowReason=permission` 并在 14:30:52 准点投递 |
+| 提醒去重 | 同一 cycle 的闹钟重复投递只发一次通知（`already notified`），换 cycle 才会再次提醒 |
+| WorkManager 兜底 | API 34 与 API 25 上都观察到 15 分钟周期任务真实执行：`LiLink.Reminder: worker started` → `GET /v1/me/dashboard → 200` → `Worker result SUCCESS` |
+| 时区 | 同一份数据在 UTC（Xperia）与 UTC+8（Alps）两台设备上都显示本地时间 |
 
 ## 未验证 / 已知缺口
 
 - **没有在 API 23 上跑过**：minSdk 23 只用 API 25 与 API 34 两代真机覆盖（API 23 模拟器镜像约 800 MB，未装）。
-- 没有推送：揭晓靠 `AlarmManager` 本地通知 + `WorkManager` 轮询（P1 未做）。
+- **没有推送通道**：揭晓提醒完全靠本地闹钟 + 15 分钟 `WorkManager` 轮询；用户手动「强制停止」应用、
+  或 ROM 把后台彻底冻结时不会收到提醒，这是「零服务端改动、无推送」约束下的已知上限。
+- **精确闹钟权限默认关闭**（targetSdk 34）：未授权时提醒可能落在揭晓后 15 分钟内，属系统行为；
+  后续 P5 可在提醒卡片上引导用户去系统设置打开「闹钟和提醒」。
 - 包名 `top.lilink.app` 尚未最终确认。
 - 仓库尚未配置 remote，也没有 release 签名与 CI 流水线（P5）。
 
