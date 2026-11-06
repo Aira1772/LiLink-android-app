@@ -12,6 +12,27 @@
 
 ---
 
+## `7f4632c` fix(dashboard): keep page bottoms clear of the navigation bar
+
+**为什么**：AI_player（Android 7.1.2 / 三键导航）上登录后逐页看，四页的结尾都压在导航栏里：
+首页页脚「上次同步 / 刷新」在 y 1024-1048、用户中心「退出登录」在 1040-1048，而导航栏顶边是 1035，
+所以最后一行只露半截、也点不到；匹配页与资料页同样。auth 页当初补了 inset，登录后的页面漏了。
+
+**改了什么**
+
+- `ui/components/DashboardScaffold.kt`：`Scaffold` 的 `content` 从直接透传改成包一层
+  `Box(Modifier.fillMaxSize().navigationBarsPadding())`，四页共用，不用逐页改。
+
+**怎么验证**：`tools/agent/build.ps1` 对应构建 → `BUILD OK`；`:app:testDebugUnitTest` 20 例全绿。
+对着本地 API（`adb reverse tcp:4000`，`-Plilink.apiBaseUrl=http://127.0.0.1:4000/v1`）登录
+`android.test1@nefu.edu.cn` 后复测四页，页脚 bounds 分别落到 936-1008（首页）、862-901（中心）、
+946-985（匹配）、918-976（资料），全在 1035 之上，滚动到底不再有半行内容被栏遮住。
+
+**取舍**：inset 加在内容视口而不是每页的 `LazyColumn` contentPadding——四页都是 `LazyColumn`，
+缩短视口就能让最后一项滚到栏上，且一处改动覆盖全部；如果加在 contentPadding 里，还需要每页各自维护，
+将来新增标签页又会漏。
+
+---
 ## `edc9782` fix(auth): lift the form above the keyboard on Android 7
 
 **为什么**：在 AI_player（Android 7.1.2 / API 25）上点注册页最下面的「确认密码」，键盘直接盖住这个字段
