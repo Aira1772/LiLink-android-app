@@ -12,7 +12,49 @@
 
 ---
 
-## `7f4632c` fix(dashboard): keep page bottoms clear of the navigation bar
+## `38f837c` feat(p2): build the profile editor on the account endpoints
+
+**为什么**：P1 的资料页是只读排版——六个字段全写「待完善」、末尾一句「资料编辑与问卷将在 P2 阶段开放」。
+而报名的前置条件就是这个资料：没有它，首页的「报名」永远停在「先完善资料」。P2 要把这一页接到
+`/me/page-bootstrap/profile`、`/me/questionnaire`、`/me/contact-preferences` 上，做到「资料可改可提交」。
+
+**改了什么**
+
+- `data/profile/ProfileDtos.kt`：资料页三个接口的 DTO。
+- `data/profile/HardMatchForm.kt`：`packages/shared/src/hard-match-form.ts` + `hard-match.ts` 的 Kotlin 移植。
+  表单值一律字符串（服务端自己转数字），`validationMessage()` 与 Web 同序同文案；`fromAnswers` 读已提交答案，
+  `fromJson` 读草稿，`toJson` 生成 `PUT` 的 `hardMatchForm`。
+- `data/profile/ProfileRepository.kt`：`load()` / `saveQuestionnaire()` / 联系方式读写。
+- `feature/profile/ProfileViewModel.kt`：三个 tab 的状态机。改一个字就 `editSequence++` 并起 800ms 防抖，
+  到点 `PUT /me/questionnaire`；`flush()` 供 `ON_STOP` 用；失败 2s 后最多再试 2 次；400 里的
+  `Questionnaire version is outdated` 自动重拉。联系方式 500ms 防抖，409 先 `GET` 拿新 revision 再重放一次。
+- `feature/profile/ProfileScreen.kt` + `ProfileWidgets.kt` + `ContactEditor.kt`：关于你 / 希望遇见谁 / 价值观
+  三页；通用控件是 `ProfileCard`、`ChoiceChips`、`PickerField`/`PickerDialog`、`ProfileTextArea`。
+  高级筛选在非 VIP 时可看不可改，点任意控件弹升级提示。
+- `AppContainer.kt` / `LiLinkApp.kt`：挂上 `profileRepository`，资料 tab 换成新的 `ProfileViewModel`；
+  提交成功后回调 `dashboardViewModel.refresh()`，让首页的报名门槛立刻更新。
+
+**怎么验证**：`tools/agent/build.ps1` → `BUILD OK`；`:app:testDebugUnitTest` 27 例全绿（新增
+`HardMatchFormTest` 7 例：生日补零、生日当天才长一岁、校验文案顺序、草稿里的 `null` 不进表单、
+答案回填、草稿往返）。真机（Xperia 10 IV / HQ625X4B01，本地 API + `adb reverse tcp:4000`）走完：
+改昵称与介绍 → `draftAnswers` 落库；填完 27 题软题 + 硬性条件 → `submittedAt` 写入、`answers` 51 键、
+草稿清空，页面转绿卡「问卷已提交」；手机号 `+8613800138000` → `preferredContactChannel=PHONE`、
+`revision=1`；手动 `revision+1` 后再改 → 自动重放成功、`revision` 递增到 4；输入后立刻按 Home，
+`ON_STOP` 的 `flush()` 把昵称 `AsterX` 保住了。VIP 未开通时点高级筛选弹「VIP 高级筛选」，
+SQL 插一条 `VipActivation` 后同一位置变成「已开通 VIP，以下条件会参与硬性匹配」。
+
+**取舍**
+
+- 不做提交按钮：接口没有「提交」语义，`PUT /me/questionnaire` 在校验全通过时本身就落成提交
+  （`saveState: "SUBMITTED"`）。Web 的「完成问卷」也只是跳到未完成项或显示一句成功文案。为对齐，
+  页尾加一张完成卡：缺项时「还有 N 项必填待完善 / 去补全 →」，齐全时「资料已提交 / 完成问卷」。
+- 区间一律在客户端夹紧：下限大于上限在服务端是 `BadRequestException`（不会退化成草稿），
+  所以 `setPartnerAgeMin` 这类 setter 顺手抬上限，避免用户被一个 400 打断。
+- 锁定的 `PickerField` 仍然 `clickable`：`enabled = false` 会把点击一起吃掉，VIP 弹窗就永远打不开；
+  现在只用底色区分锁定态。
+
+---
+
 
 **为什么**：AI_player（Android 7.1.2 / 三键导航）上登录后逐页看，四页的结尾都压在导航栏里：
 首页页脚「上次同步 / 刷新」在 y 1024-1048、用户中心「退出登录」在 1040-1048，而导航栏顶边是 1035，
