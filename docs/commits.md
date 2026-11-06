@@ -12,6 +12,26 @@
 
 ---
 
+## `032c4d5` feat(p1): close the drawer at a constant fast speed
+
+**为什么**：`fc8c413` 给关闭配的是加速曲线 `CubicBezierEasing(0.3, 0, 0.8, 0.15)` + 220ms，
+起步一段几乎没有位移，手感上像抽屉「犹豫了一下」才走；用户要求关闭改成匀速、更快。
+
+**改了什么**
+
+- `ui/components/DashboardScaffold`：`DrawerCloseMillis` 220 → **180**，`DrawerCloseEasing` 换成
+  `LinearEasing`（`CubicBezierEasing` 仍被打开曲线使用，import 保留）；`ScrimFadeOutMillis` 200 → **180**，
+  让遮罩与面板同时离场。打开侧不动（300ms 减速曲线）。
+
+**怎么验证**：`settings put global animator_duration_scale 10`（关闭被拉成 1800ms）后点击遮罩连拍三帧，
+面板右缘 761 → 521 → 260 px，间隔约 500ms 时位移各 ≈240 px —— 等间隔等位移，即匀速；
+`animator_duration_scale` 复位 1 后正常速度开关一次，抽屉关闭、页面停在首页，`logcat -b crash` 无 FATAL。
+
+**取舍**：匀速没有减速曲线的「收尾」质感，但关闭是一次性动作、不需要留减速段；180ms 比 Material 常用的
+200–250ms 再快一档，快而不突兀。
+
+---
+
 ## `d34f5d1` feat(p1): three tighter drawer rows, user center behind the avatar
 
 **为什么**：抽屉原本四行 64dp，把「设置向」的用户中心也塞进匹配主环的标签里，视觉上像一张万能菜单；
