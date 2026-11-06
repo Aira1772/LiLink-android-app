@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import top.lilink.app.core.WebLinks
 import top.lilink.app.core.openExternal
 import top.lilink.app.data.auth.SchoolOption
+import top.lilink.app.ui.components.keyboardPadding
 import top.lilink.app.ui.components.LiLinkButton
 import top.lilink.app.ui.components.LiLinkCodeField
 import top.lilink.app.ui.components.LiLinkNotice
@@ -70,8 +70,8 @@ fun RegisterScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .keyboardPadding()
                 .verticalScroll(rememberScrollState())
-                .imePadding()
                 .navigationBarsPadding()
                 .padding(horizontal = LiLinkSizes.ScreenPadding),
         ) {
