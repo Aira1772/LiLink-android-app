@@ -3,7 +3,6 @@ package top.lilink.app.ui.navigation
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
@@ -17,8 +16,9 @@ import androidx.compose.animation.slideOutHorizontally
  * new page is opaque and drawn on top, so by the time it lands the old one has moved only a little —
  * that difference in speed is what reads as depth instead of a plain slide.
  *
- * The incoming page moves at a constant speed: an eased start made the first frames so quick that
- * the page seemed to snap into place, which read as abrupt rather than as a page being pushed in.
+ * The incoming page starts fast and settles: most of the travel happens early, then it eases into
+ * place. A constant speed felt mechanical over a full screen width, while the drawer's steeper
+ * curve covered too much ground in the first frames and read as a snap.
  *
  * Popping runs the same idea backwards: the top page leaves to the right quickly, the page
  * underneath returns from its quarter-width offset slowly.
@@ -33,14 +33,14 @@ object AuthTransitions {
     /** How far the covered page travels, as a fraction of its width. */
     const val UnderlyingShift = 0.24f
 
-    /** The new page keeps a steady pace all the way in — no front-loaded rush. */
-    private val IncomingEasing = LinearEasing
+    /** Decelerating: quick off the mark, gentle at the end. */
+    private val IncomingEasing = LinearOutSlowInEasing
 
     private val OutgoingEasing = LinearOutSlowInEasing
 
     private val PopOutEasing = FastOutLinearInEasing
 
-    /** New page: from one full width to the right, on top, at a constant speed. */
+    /** New page: from one full width to the right, on top, fast then settling. */
     fun forwardEnter(): EnterTransition = slideInHorizontally(
         animationSpec = tween(IncomingMillis, easing = IncomingEasing),
         initialOffsetX = { width -> width },
