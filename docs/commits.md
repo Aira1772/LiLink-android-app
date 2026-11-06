@@ -12,6 +12,26 @@
 
 ---
 
+## `13bbd35` fix(auth): keep the incoming page at a constant speed
+
+**为什么**：上一版新页面用 `CubicBezierEasing(0.05, 0.7, 0.1, 1)`，起步就把大部分位移走完——
+实测点「注册」后第一帧新页已经压过来一半，看着像「闪一下就到」，不像被推上来。要求是慢一点、且匀速。
+
+**改了什么**
+
+- `ui/navigation/AuthTransitions`：`IncomingMillis` 240 → 300，缓动换成 `LinearEasing`（全程 3.6 px/ms）；
+  被盖页仍是 320 ms `LinearOutSlowInEasing` 慢速左移 1/4 屏宽，两段速度差保留，层级感不变。
+
+**怎么验证**：`tools/agent/build.ps1` → `BUILD OK`；`:app:testDebugUnitTest` 20 例全绿。
+`animator_duration_scale=50`（0.3 s → 15 s）下每约 1.4 s 截一帧、量注册页左缘 x（扫描登录按钮的深红胶囊被切处）：
+807 → 707 → 605 → 506 → 406 → 299 px，五个区间位移 100 / 102 / 99 / 100 / 107 px，
+等时等距即匀速（理论值 1080 px ÷ 15 s × 1.4 s ≈ 101 px）。抽帧后已复原 `animator_duration_scale=1`。
+
+**取舍**：没有改成更慢的 400 ms——`UnderlyingShift` 那 1/4 屏宽的老页位移在 320 ms 内完成，
+新页再拖长会让「被盖住的老页早就停了、新页还在走」，速度差变成拖沓；300 ms 与 320 ms 基本同步收尾。
+匀速也不加缓入缓出：需求明确要匀速，且匀速在长距离（整屏宽）滑动里反而更稳。
+
+---
 ## `2998e19` feat(auth): slide the login stack instead of fading
 
 **为什么**：登录 → 注册 / 忘记密码走的是 Navigation 默认的淡入淡出，点「注册」时上一页像被擦掉，
