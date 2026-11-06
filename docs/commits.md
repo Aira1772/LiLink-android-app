@@ -12,6 +12,39 @@
 
 ---
 
+## `4bec9e1` fix(p3): make the phone-sized layout and the 401-to-home handoff hold up
+
+**为什么**：P2/P3 只在 Xperia 10 IV（411dp 宽、Android 14）上验过。换成手边最老的设备
+Alps `AI_player`（Android 7.1.2 / API 25、480×1120 @240dpi，即 **320dp 宽**）后，三个问题立刻显形，
+其中一个与屏幕无关、所有机型都会中招。
+
+**改了什么**
+
+- `feature/home/HomeViewModel.kt`：外壳在登录前就构造了这个 ViewModel，它唯一的一次 `refresh()`
+  没有 cookie、拿到 401 并落成「空错误帧」；`started` 又把「只加载一次」锁死，于是刚登录成功的用户
+  看到的是「当前暂无开放的匹配」，必须杀进程重开才有数据。现在收集 `session.user`，从 null 变为
+  非空时重置 `started` 并重新拉取。**这是 P1 遗留的真 bug，不是小屏特有。**
+- `feature/profile/ProfileScreen.kt`：`LazyColumn` 加 `keyboardPadding()`（`ui/components/ImeInsets.kt`
+  已存在的 pre-R 方案）。Android 7–10 弹键盘时窗口高度不变，列表没有理由滚动，昵称/介绍框会整块
+  被键盘盖住，用户看不见自己在打什么。
+- `feature/profile/ProfileScreen.kt`：出生日期三个选择器去掉 ` 年/ 月/ 日` 后缀——上方 label 已经写了。
+  320dp 下「1994 年」正好超过一格宽度，折成两行，把下面所有字段顶歪。
+- `feature/profile/ProfileWidgets.kt`：`PickerField` 的值改为单行 + 省略号，任何窄屏都不会再把一个
+  字段撑成两行。
+- `feature/match/MatchWidgets.kt`：举报弹窗的补充说明支持键盘 Done 键直接提交。浮动 Dialog 在
+  API 25 上不会为 IME 收缩（`setSoftInputMode(ADJUST_RESIZE)` 无效，系统只做平移），提交按钮会被
+  键盘压住。
+
+**怎么验证**：`tools/agent/build.ps1 -Quiet` 通过，`:app:testDebugUnitTest` 34 例仍全绿。真机
+（`0123456789ABCDEF`，本地 API + `adb reverse tcp:4000`）：
+
+- `pm clear` 后重新登录 → 首页立即显示「你好，AsterX」+ 结果横幅 + 本周报名卡（修复前是「你好，同学 /
+  报名未开放」，要重启才有数据）；
+- 资料页昵称/介绍框聚焦后列表自动上滚，输入内容全程可见；
+- 出生日期一格显示 `1994 / 3 / 12`，三格等高对齐；
+- 举报弹窗里输入补充说明后按键盘 ✓ → `Report(reason=骚扰, details="hello there", status=OPEN)`
+  落库、页面转受限卡（验证后已删 Report/Block/快照复原夹具）；
+- 复制联系方式 → 到资料页粘贴，昵称得到 `wx_test2`，确认 `LocalClipboardManager` 在 API 25 正常。
 ## `74de67c` feat(p3): render the reveal, the history and the report flow
 
 **为什么**：P1 的「我的匹配」只是占位——`HomeDtos` 里 `latestMatch` 只有 `id/score/introducedAt`，
