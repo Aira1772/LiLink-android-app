@@ -12,6 +12,44 @@
 
 ---
 
+## `74de67c` feat(p3): render the reveal, the history and the report flow
+
+**为什么**：P1 的「我的匹配」只是占位——`HomeDtos` 里 `latestMatch` 只有 `id/score/introducedAt`，
+没有 `participants`，所以那一页只能写「这封信会在 P3 阶段打开」；历史也只有「已匹配 / 未匹配」两个字。
+P3 要把服务端已经算好的东西原样呈现：对方是谁、四个事实、唯一公开的联系方式、这一轮是否受限、
+过往每一轮的结果，以及举报。
+
+**改了什么**
+
+- `data/home/HomeDtos.kt`：补齐 `participants`（含 `contact`）、`reportStatus`、`lastRevealedRound`、
+  `result` / `visibility` / `limitedReason`、`latestMatchLimitedReason`。
+  顺带修了一个真 bug：`questionnaireSubmittedAt` 其实在 `dashboard` 里，不在响应顶层——P1 读错了位置，
+  于是所有已提交问卷的用户都被当成「还没填资料」，首页一直显示「去完成匹配资料」、报名按钮永远不出现。
+- `data/home/HomeSnapshot.kt`：快照仍然**不落**对方联系方式（见文件头注释），只多存 `lastRound` 与
+  历史结果字段；对方资料放在内存模型 `MatchDetail` / `MatchParticipant` 里，冷启动靠一次刷新补。
+- `data/home/HomeRepository.kt`：`refreshHome()` 返回 `HomePayload`（快照 + 当前来信 + 每轮来信的映射）；
+  `joinCycle` / `leaveCycle` 复用同一条路径；新增 `reportMatch()`——举报成功后必须立刻重拉，因为服务端
+  会把这一轮改成 `LIMITED`。
+- `feature/home/HomeViewModel.kt`：新增 `match` / `matchVisibility` / `matchLimitedReason` / `lastRound` /
+  `historyMatches` / `reporting` / `reportError`，以及 `submitReport()`。两个 tab 共用这一个状态。
+- `feature/match/MatchFormat.kt`：结果与说明文案、举报状态、意向副标题、`希望认识 X、Y` 的映射，
+  文案逐条对齐 Web 的 `MatchHistoryList` / `limitedHistoryExplanation`。
+- `feature/match/MatchWidgets.kt`：信件卡（姓名 + VIP/学历徽章 + 介绍 + 四项事实 + 匹配度 +
+  联系方式一键复制）、受限卡、欢迎卡、待加载卡、可展开的历史行、举报弹窗（五种原因 + 补充说明）。
+- `feature/match/MatchScreen.kt`：本周参与条（已参与 / 未参与 / 已截止 / 未开放，可改意向）、
+  上一轮三种分支、历史区。进度条与按钮文案都跟随 `ParticipationStrip`。
+- `feature/home/HomeScreen.kt`：把「结果已公布」拆成独立横幅。原先它抢了本周卡的位置，
+  一个「上轮收到信、本周还要不要报名」的用户看到的只有「查看匹配结果」和一个 4 天后的倒计时，
+  标题却是「结果公布时间已到」。
+
+**怎么验证**：`:app:testDebugUnitTest` 34 例全绿（新增 `MatchFormatTest` 7 例）。真机
+（Xperia 10 IV / HQ625X4B01，本地 API + `adb reverse tcp:4000`）用 SQL 造了一轮 OPEN（桂花轮）
+和一轮 REVEALED（梧桐轮，含 `Match` / `MatchParticipant` / `introducedAt`）。走完：
+点「确认参与本轮」选「都可以」→ `CycleParticipation` 落 `OPTED_IN/BOTH`、卡片转「本轮已参与」并出现
+「调整意向」；改成「约会」→ `intent=DATE`；信件显示对方姓名、学校、匹配度 87%、微信号，点复制后
+系统剪贴板收到 `wx_test2`；展开历史行显示对方资料与联系方式；举报「骚扰」→ `Report` 落库、
+`UserCycleDashboardSnapshot` 转 `LIMITED/REPORTED`、来信变「上一轮匹配已受限」、历史行标「展示受限」。
+首页同时显示「结果已公布（受限）」横幅与「你已报名本轮匹配 · 距公布 04 天 07 时」。
 ## `38f837c` feat(p2): build the profile editor on the account endpoints
 
 **为什么**：P1 的资料页是只读排版——六个字段全写「待完善」、末尾一句「资料编辑与问卷将在 P2 阶段开放」。
