@@ -12,6 +12,29 @@
 
 ---
 
+## `098dc63` fix(auth): let the incoming page start fast and settle
+
+**为什么**：匀速在整屏宽的推进里显得机械——开头没有加速、落位没有收势，像把一页「平移」到位置上。
+抽屉那条 `CubicBezierEasing(0.05, 0.7, 0.1, 1)` 又太陡（首帧就走掉大半），看着像闪一下。
+要的是介于两者之间：起步快、收尾慢。
+
+**改了什么**
+
+- `ui/navigation/AuthTransitions`：新页面缓动 `LinearEasing` → `LinearOutSlowInEasing`（`cubic-bezier(0, 0, 0.2, 1)`，
+  Material 的减速曲线），时长仍是 300 ms；被盖页的 320 ms 慢移与 1/4 屏宽偏移都没动。
+
+**怎么验证**：`tools/agent/build.ps1` → `BUILD OK`；`:app:testDebugUnitTest` 20 例全绿。
+`animator_duration_scale=50`（0.3 s → 15 s）下每约 1.4 s 截一帧、量注册页左缘：
+825 → 611 → 452 → 323 → 224 → 149 → 92 → 49 px，逐段位移 214 / 159 / 129 / 99 / 75 / 57 / 43 px，
+单调递减即「先快后慢」；前 1/6 的时间走掉约 43% 行程（214 px / 1080 px），收尾 4.7 s 只走 49 px。
+抽帧后已复原 `animator_duration_scale=1`。
+
+**取舍**：没有回到最初那条 0.05/0.7 的贝塞尔——它和匀速是两个极端，问题（首帧过快）会原样复活；
+`LinearOutSlowInEasing` 起点速度约为匀速的 2.2 倍、末段接近 0，既保留「推上来」的力度，又不会一晃而过。
+`IncomingEasing` 与 `OutgoingEasing` 现在是同一个曲线，但一个是 300 ms 走整屏、一个是 320 ms 走 1/4 屏，
+语义不同，仍分开命名。
+
+---
 ## `13bbd35` fix(auth): keep the incoming page at a constant speed
 
 **为什么**：上一版新页面用 `CubicBezierEasing(0.05, 0.7, 0.1, 1)`，起步就把大部分位移走完——
