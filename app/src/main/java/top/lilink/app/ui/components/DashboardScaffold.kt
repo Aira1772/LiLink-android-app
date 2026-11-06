@@ -61,17 +61,18 @@ import top.lilink.app.ui.theme.LiLinkSpacing
  * ends flush at x = 0. The previous one-quarter offset made the panel appear already on screen, so
  * the motion read as a pop instead of a slide.
  *
- * Opening uses an emphasized decelerate curve — fast off the mark, then a long settle — and closing
- * uses an accelerate curve so the panel leaves without lingering.
+ * Opening uses an emphasized decelerate curve — fast off the mark, then a long settle. Closing runs
+ * at a constant speed and is shorter still: once the user has dismissed the drawer there is nothing
+ * to admire, so the panel just leaves, without the accelerate curve's slow start.
  */
 private const val DrawerOpenMillis = 300
-private const val DrawerCloseMillis = 220
+private const val DrawerCloseMillis = 180
 private val DrawerOpenEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
-private val DrawerCloseEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+private val DrawerCloseEasing = LinearEasing
 
 /** The scrim follows the panel: it darkens while the panel arrives and clears as it leaves. */
 private const val ScrimFadeInMillis = 260
-private const val ScrimFadeOutMillis = 200
+private const val ScrimFadeOutMillis = 180
 
 /**
  * The signed-in shell: a 60dp brand header with the account avatar, plus a slide-in drawer that
