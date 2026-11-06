@@ -79,23 +79,23 @@ fun LiLinkApp(container: AppContainer) {
         return
     }
 
-    // One HomeViewModel serves all four tabs, so switching tabs never refetches or re-arms. It is only
-    // created once a dashboard route is on screen, which keeps a logged-out start free of network work.
-    val dashboardViewModel: HomeViewModel? = if (route in Routes.DASHBOARD_ROUTES) {
-        viewModel(
-            factory = viewModelFactory {
-                initializer {
-                    HomeViewModel(
-                        session = container.session,
-                        repository = container.homeRepository,
-                        reminders = container.reminderScheduler,
-                    )
-                }
-            },
-        )
-    } else {
-        null
-    }
+    // One HomeViewModel serves all four tabs, so switching tabs never refetches or re-arms. It must be
+    // created for the shell's whole lifetime, not gated on the start route: the start route is a
+    // one-shot value (LOGIN or HOME at cold start), and a fresh login navigates to HOME while
+    // `route` still reads LOGIN — the HOME destination lambda would then capture a null and crash
+    // with `Required value was null.` (am_crash, LiLinkApp.kt:169). A logged-out shell costs at most
+    // one 401 probe on /me, which the global session handler absorbs quietly.
+    val dashboardViewModel: HomeViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                HomeViewModel(
+                    session = container.session,
+                    repository = container.homeRepository,
+                    reminders = container.reminderScheduler,
+                )
+            }
+        },
+    )
 
     NavHost(navController = navController, startDestination = route) {
         composable(
@@ -166,7 +166,7 @@ fun LiLinkApp(container: AppContainer) {
         composable(Routes.HOME) {
             DashboardTab(
                 navController = navController,
-                viewModel = checkNotNull(dashboardViewModel),
+                viewModel = dashboardViewModel,
                 selected = TabDestination.HOME,
             ) { padding ->
                 HomeScreen(
@@ -181,7 +181,7 @@ fun LiLinkApp(container: AppContainer) {
         composable(Routes.MATCH) {
             DashboardTab(
                 navController = navController,
-                viewModel = checkNotNull(dashboardViewModel),
+                viewModel = dashboardViewModel,
                 selected = TabDestination.MATCH,
             ) { padding ->
                 MatchScreen(
@@ -195,7 +195,7 @@ fun LiLinkApp(container: AppContainer) {
         composable(Routes.PROFILE) {
             DashboardTab(
                 navController = navController,
-                viewModel = checkNotNull(dashboardViewModel),
+                viewModel = dashboardViewModel,
                 selected = TabDestination.PROFILE,
             ) { padding ->
                 ProfileScreen(
@@ -208,7 +208,7 @@ fun LiLinkApp(container: AppContainer) {
         composable(Routes.CENTER) {
             DashboardTab(
                 navController = navController,
-                viewModel = checkNotNull(dashboardViewModel),
+                viewModel = dashboardViewModel,
                 selected = TabDestination.CENTER,
             ) { padding ->
                 CenterScreen(
