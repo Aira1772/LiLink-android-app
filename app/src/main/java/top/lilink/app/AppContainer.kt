@@ -13,6 +13,7 @@ import top.lilink.app.data.auth.AuthApi
 import top.lilink.app.data.auth.SessionRepository
 import top.lilink.app.data.home.HomeRepository
 import top.lilink.app.data.home.SnapshotStore
+import top.lilink.app.data.profile.ProfileRepository
 
 /**
  * Manual dependency graph. The project stays on a single Gradle module through P2, so a hand-rolled
@@ -56,6 +57,7 @@ class AppContainer(context: Context) {
 
     private val snapshotStore = SnapshotStore(SecureStore(appContext, "lilink.snapshot"), json)
     val homeRepository = HomeRepository(api, snapshotStore, json)
+    val profileRepository = ProfileRepository(api, json)
     val reminderScheduler = RevealReminderScheduler(appContext)
 
     val session = SessionRepository(authApi, cookieJar) {

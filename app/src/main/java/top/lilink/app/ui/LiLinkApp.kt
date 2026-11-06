@@ -35,6 +35,7 @@ import top.lilink.app.feature.home.HomeScreen
 import top.lilink.app.feature.home.HomeViewModel
 import top.lilink.app.feature.match.MatchScreen
 import top.lilink.app.feature.profile.ProfileScreen
+import top.lilink.app.feature.profile.ProfileViewModel
 import top.lilink.app.ui.components.DashboardScaffold
 import top.lilink.app.ui.navigation.AuthTransitions
 import top.lilink.app.ui.navigation.Routes
@@ -95,6 +96,21 @@ fun LiLinkApp(container: AppContainer) {
                     session = container.session,
                     repository = container.homeRepository,
                     reminders = container.reminderScheduler,
+                )
+            }
+        },
+    )
+
+    // The profile editor owns its own payload (questionnaire + contacts) but must tell the home tab
+    // when a save flips the questionnaire from draft to submitted, because that unlock is what
+    // enables "报名本周匹配".
+    val profileViewModel: ProfileViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                ProfileViewModel(
+                    session = container.session,
+                    repository = container.profileRepository,
+                    onSubmitted = { dashboardViewModel.refresh() },
                 )
             }
         },
@@ -214,7 +230,7 @@ fun LiLinkApp(container: AppContainer) {
                 selected = TabDestination.PROFILE,
             ) { padding ->
                 ProfileScreen(
-                    viewModel = dashboardViewModel,
+                    viewModel = profileViewModel,
                     modifier = Modifier.padding(padding),
                 )
             }
