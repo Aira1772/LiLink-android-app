@@ -2,7 +2,11 @@ package top.lilink.app.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
@@ -55,6 +59,23 @@ import top.lilink.app.ui.theme.LiLinkColors
 import top.lilink.app.ui.theme.LiLinkSpacing
 
 /**
+ * The drawer travels its whole width: it starts a panel-width to the left of the screen edge and
+ * ends flush at x = 0. The previous one-quarter offset made the panel appear already on screen, so
+ * the motion read as a pop instead of a slide.
+ *
+ * Opening uses an emphasized decelerate curve — fast off the mark, then a long settle — and closing
+ * uses an accelerate curve so the panel leaves without lingering.
+ */
+private const val DrawerOpenMillis = 300
+private const val DrawerCloseMillis = 220
+private val DrawerOpenEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val DrawerCloseEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+
+/** The scrim follows the panel: it darkens while the panel arrives and clears as it leaves. */
+private const val ScrimFadeInMillis = 260
+private const val ScrimFadeOutMillis = 200
+
+/**
  * The signed-in shell: a 60dp brand header with the account menu, plus a slide-in drawer that
  * carries the four tabs vertically. Tapping the "LiLink" word in the header opens it; the drawer
  * takes three quarters of the screen width and the tabs stack in its top rows in the same order the
@@ -95,8 +116,14 @@ fun DashboardScaffold(
             content = content,
         )
 
-        // Dim scrim; tapping it closes the drawer.
-        if (drawerOpen) {
+        // Dim scrim; tapping it closes the drawer. It fades rather than appearing at full opacity,
+        // and stays composed for the whole exit so the content does not brighten before the panel
+        // has left.
+        AnimatedVisibility(
+            visible = drawerOpen,
+            enter = fadeIn(tween(ScrimFadeInMillis, easing = LinearEasing)),
+            exit = fadeOut(tween(ScrimFadeOutMillis, easing = LinearEasing)),
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -106,12 +133,16 @@ fun DashboardScaffold(
             )
         }
 
-        // The drawer slides in from the left and out the same way. The lambda parameter is the
-        // measured panel width in px, so the offset is expressed as a fraction of it.
+        // The drawer slides its full width in and out. The lambda parameter is the measured panel
+        // width in px, so `-it` parks the panel exactly one width off-screen at the start.
         AnimatedVisibility(
             visible = drawerOpen,
-            enter = slideInHorizontally { -it / 4 },
-            exit = slideOutHorizontally { -it / 4 },
+            enter = slideInHorizontally(
+                animationSpec = tween(DrawerOpenMillis, easing = DrawerOpenEasing),
+            ) { -it },
+            exit = slideOutHorizontally(
+                animationSpec = tween(DrawerCloseMillis, easing = DrawerCloseEasing),
+            ) { -it },
         ) {
             DrawerPanel(
                 selected = selected,
