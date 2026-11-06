@@ -1,5 +1,6 @@
 package top.lilink.app.feature.auth
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,7 +61,9 @@ fun RegisterScreen(
     val context = LocalContext.current
     var showSchoolPicker by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // Opaque on purpose: the push animation slides this page over the login page, and a transparent
+    // root would let the page underneath show through every gap between the fields.
+    Column(modifier = Modifier.fillMaxSize().background(LiLinkColors.Canvas)) {
         LiLinkTopBar(title = "注册", onBack = onBack)
 
         Column(

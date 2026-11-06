@@ -1,5 +1,6 @@
 package top.lilink.app.feature.auth
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -40,9 +41,11 @@ fun LoginScreen(
 ) {
     val state by viewModel.state.collectAsState()
 
+    // Opaque so the page stays a solid layer while it drifts aside under a pushed page.
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(LiLinkColors.Canvas)
             .verticalScroll(rememberScrollState())
             .imePadding()
             .padding(horizontal = LiLinkSizes.ScreenPadding),

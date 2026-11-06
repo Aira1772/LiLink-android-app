@@ -36,6 +36,7 @@ import top.lilink.app.feature.home.HomeViewModel
 import top.lilink.app.feature.match.MatchScreen
 import top.lilink.app.feature.profile.ProfileScreen
 import top.lilink.app.ui.components.DashboardScaffold
+import top.lilink.app.ui.navigation.AuthTransitions
 import top.lilink.app.ui.navigation.Routes
 import top.lilink.app.ui.navigation.TabDestination
 
@@ -109,6 +110,10 @@ fun LiLinkApp(container: AppContainer) {
                     defaultValue = null
                 },
             ),
+            // Login is the bottom of the auth stack: it only ever moves aside for "下一个页面",
+            // and comes back slowly from the left when that page is dismissed.
+            exitTransition = { AuthTransitions.forwardExit() },
+            popEnterTransition = { AuthTransitions.backEnter() },
         ) { entry ->
             val redirect = entry.arguments?.getString(Routes.ARG_REDIRECT)
             LaunchedEffect(redirect) {
@@ -131,7 +136,11 @@ fun LiLinkApp(container: AppContainer) {
             )
         }
 
-        composable(Routes.REGISTER) {
+        composable(
+            route = Routes.REGISTER,
+            enterTransition = { AuthTransitions.forwardEnter() },
+            popExitTransition = { AuthTransitions.backExit() },
+        ) {
             val viewModel: RegisterViewModel = viewModel(
                 factory = viewModelFactory {
                     initializer { RegisterViewModel(container.authApi, container.session) }
@@ -148,7 +157,11 @@ fun LiLinkApp(container: AppContainer) {
             )
         }
 
-        composable(Routes.RESET_PASSWORD) {
+        composable(
+            route = Routes.RESET_PASSWORD,
+            enterTransition = { AuthTransitions.forwardEnter() },
+            popExitTransition = { AuthTransitions.backExit() },
+        ) {
             val viewModel: ResetPasswordViewModel = viewModel(
                 factory = viewModelFactory {
                     initializer { ResetPasswordViewModel(container.authApi, container.session) }

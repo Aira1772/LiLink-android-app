@@ -1,5 +1,6 @@
 package top.lilink.app.feature.auth
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,7 +39,8 @@ fun ResetPasswordScreen(
 ) {
     val state by viewModel.state.collectAsState()
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // Opaque for the same reason as the register page: it slides in on top of login during a push.
+    Column(modifier = Modifier.fillMaxSize().background(LiLinkColors.Canvas)) {
         LiLinkTopBar(title = "重置密码", onBack = onBack)
 
         Column(
