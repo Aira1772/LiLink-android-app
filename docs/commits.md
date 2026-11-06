@@ -12,6 +12,34 @@
 
 ---
 
+## `2998e19` feat(auth): slide the login stack instead of fading
+
+**为什么**：登录 → 注册 / 忘记密码走的是 Navigation 默认的淡入淡出，点「注册」时上一页像被擦掉，
+看不出「新的一页压上来了」。按需求改成左右滑动、且有速度差：旧页慢速左移一小段，新页快速从右侧
+盖上。两段速度差本身就在提示层级——旧页退到后面，新页在最上层，不需要额外加阴影或缩放。
+
+**改了什么**
+
+- `ui/navigation/AuthTransitions`（新）：一对速度不同的滑动——被盖住的页面 320 ms 只向左挪 1/4 屏宽
+  （`UnderlyingShift = 0.24f`），新页面 240 ms 从右侧扫入整屏；进入用 `CubicBezierEasing(0.05, 0.7, 0.1, 1)`
+  （起步快、收尾长，和抽屉同一条曲线），被盖页用 `LinearOutSlowInEasing`，返回时反向。
+- `ui/LiLinkApp`：只给登录栈声明过渡——登录页 `exitTransition` + `popEnterTransition`，
+  注册 / 重置密码页 `enterTransition` + `popExitTransition`；底部三个 tab 不声明，仍走默认过渡。
+- `feature/auth/{Login,Register,ResetPassword}Screen`：三个根 `Column` 自己铺 `LiLinkColors.Canvas`。
+  10 倍慢放抽帧才发现的问题——根布局透明时，新页面滑到一半会透出下面登录页的字。
+
+**怎么验证**：`tools/agent/build.ps1` → `BUILD OK`；`:app:testDebugUnitTest` 全绿（20 例，本次未新增）。
+真机（Xperia 10 IV，`settings put global animator_duration_scale 10` 慢放抽帧）：
+`tools/agent/out/reg2-1.png` 登录页左移、注册页占右侧约 62%，登录按钮的胶囊被注册页左缘切齐，无透字；
+`reg2-3.png` 落定后注册页完整；`back-1.png` 返回帧注册页右滑退出、登录页从左侧偏移处回来，
+`back-3.png` 回到完整登录页。抽帧后已 `settings put global animator_duration_scale 1` 复原。
+
+**取舍**：没做「整页 3D 视差 / 缩放」这类花哨过渡——本期只要一个方向明确、成本低的层级提示；
+`UnderlyingShift` 取 1/4 而不是 1/3，是为了让旧页在 320 ms 里始终只挪一小段，视觉上「慢」得住，
+新页才能显「快」。过渡只在登录栈声明，是为了不影响已验收的首页 / 抽屉动效。
+
+---
+
 ## `4fc36dc` feat(p1): cover the release window, login throttle, skeleton and snackbar
 
 **为什么**：P1 方案里还有三处异常态没落地——503 发布窗口、登录 429、首绘占位。前两个是「服务端已经在
