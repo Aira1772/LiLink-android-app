@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -128,5 +131,26 @@ fun LiLinkNotice(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text = text, style = MaterialTheme.typography.bodyMedium, color = foreground)
+    }
+}
+
+/**
+ * Transient confirmation, one line, floating above the tab bar. Used for actions whose result is
+ * otherwise invisible (opting in, withdrawing) so the card never has to grow a success banner.
+ */
+@Composable
+fun LiLinkSnackbar(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    SnackbarHost(hostState = hostState, modifier = modifier) { data ->
+        Snackbar(
+            snackbarData = data,
+            shape = RoundedCornerShape(LiLinkRadius.Field),
+            containerColor = LiLinkColors.Ink,
+            contentColor = LiLinkColors.OnBrand,
+            actionColor = LiLinkColors.BrandSoft,
+            modifier = Modifier.padding(horizontal = LiLinkSpacing.Lg, vertical = LiLinkSpacing.Md),
+        )
     }
 }

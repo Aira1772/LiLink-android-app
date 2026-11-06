@@ -3,11 +3,13 @@ package top.lilink.app.ui
 import android.util.Log
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -241,11 +243,22 @@ private fun DashboardTab(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // One-shot confirmations (opted in, withdrew). The message is cleared only after the snackbar
+    // has been dismissed, because dropping it earlier would cancel this effect mid-show.
+    LaunchedEffect(state.message) {
+        val message = state.message ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.consumeMessage()
+    }
+
     DashboardScaffold(
         user = state.user,
         selected = selected,
         onSelectTab = { navController.navigateToTab(it) },
         onOpenUserCenter = { navController.navigateToTab(TabDestination.CENTER) },
+        snackbarHostState = snackbarHostState,
         content = content,
     )
 }

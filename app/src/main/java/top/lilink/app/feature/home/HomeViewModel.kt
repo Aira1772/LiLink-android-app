@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import top.lilink.app.core.net.ApiException
 import top.lilink.app.core.net.NetworkException
+import top.lilink.app.core.net.inlineMessage
 import top.lilink.app.core.reminder.RevealReminderScheduler
 import top.lilink.app.data.auth.AuthUser
 import top.lilink.app.data.auth.SessionRepository
@@ -38,6 +39,8 @@ data class HomeUiState(
     val joining: Boolean = false,
     /** Error from the last opt-in attempt, shown inside the cycle card instead of as a page error. */
     val joinError: String? = null,
+    /** One-shot confirmation for the snackbar; cleared once the shell has shown it. */
+    val message: String? = null,
 ) {
     val hasContent: Boolean get() = user != null || cycle != null
 
@@ -104,7 +107,7 @@ class HomeViewModel(
         } catch (error: ApiException) {
             // A 401 is handled globally: the navigation host leaves for login, so painting a
             // banner behind that transition would only flash.
-            val message = if (error.status == 401) null else error.message
+            val message = if (error.status == 401) null else error.inlineMessage()
             _state.update {
                 it.copy(loading = false, refreshing = false, stale = it.hasContent, error = message)
             }
@@ -130,9 +133,11 @@ class HomeViewModel(
             try {
                 repository.joinCycle(intent)
                 repository.cached()?.let { apply(it) }
-                _state.update { it.copy(joining = false, joinError = null) }
+                _state.update {
+                    it.copy(joining = false, joinError = null, message = "已报名本周匹配，截止前可以随时撤回。")
+                }
             } catch (error: ApiException) {
-                val message = if (error.status == 401) null else joinMessage(error.message)
+                val message = if (error.status == 401) null else error.inlineMessage()?.let(::joinMessage)
                 _state.update { it.copy(joining = false, joinError = message) }
             } catch (error: NetworkException) {
                 _state.update { it.copy(joining = false, joinError = error.message) }
@@ -147,9 +152,9 @@ class HomeViewModel(
             try {
                 repository.leaveCycle()
                 repository.cached()?.let { apply(it) }
-                _state.update { it.copy(joining = false) }
+                _state.update { it.copy(joining = false, message = "已撤回本周报名。") }
             } catch (error: ApiException) {
-                val message = if (error.status == 401) null else joinMessage(error.message)
+                val message = if (error.status == 401) null else error.inlineMessage()?.let(::joinMessage)
                 _state.update { it.copy(joining = false, joinError = message) }
             } catch (error: NetworkException) {
                 _state.update { it.copy(joining = false, joinError = error.message) }
@@ -159,6 +164,11 @@ class HomeViewModel(
 
     fun dismissJoinError() {
         _state.update { it.copy(joinError = null) }
+    }
+
+    /** The shell has shown [HomeUiState.message]; drop it so a recomposition does not replay it. */
+    fun consumeMessage() {
+        _state.update { it.copy(message = null) }
     }
 
     fun logout(onLoggedOut: () -> Unit) {

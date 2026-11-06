@@ -49,8 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import top.lilink.app.data.home.HomeCycle
 import top.lilink.app.ui.components.LiLinkButton
-import top.lilink.app.ui.components.LiLinkLoading
 import top.lilink.app.ui.components.LiLinkNotice
+import top.lilink.app.ui.components.LiLinkSkeletonBlock
 import top.lilink.app.ui.components.NoticeTone
 import top.lilink.app.ui.theme.LiLinkColors
 import top.lilink.app.ui.theme.LiLinkRadius
@@ -100,7 +100,7 @@ fun HomeScreen(
 
     Box(modifier.fillMaxSize()) {
         if (state.loading && !state.hasContent) {
-            LiLinkLoading(Modifier.align(Alignment.Center), "正在加载本周信息…")
+            HomeSkeleton()
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -566,5 +566,31 @@ private fun cycleDescriptionText(state: HomeUiState): String {
             cycle.deadline?.let { append("，报名截止 ${shortDateTime(it)}") }
             append("，结果将在 ${shortDateTime(cycle.revealAt)} 公布。")
         }
+    }
+}
+
+/**
+ * First paint only. A returning user keeps a snapshot on disk (§3.3), so this is the fresh-install
+ * state, not a loading spinner for every refresh: the blocks trace the greeting, the campaign strip
+ * and the cycle card so the real content lands in the same place.
+ */
+@Composable
+private fun HomeSkeleton() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = LiLinkSpacing.Xl, vertical = LiLinkSpacing.Lg)
+            .testTag("home-skeleton"),
+        verticalArrangement = Arrangement.spacedBy(LiLinkSpacing.Lg),
+    ) {
+        LiLinkSkeletonBlock(
+            modifier = Modifier.fillMaxWidth(0.55f),
+            height = 26.dp,
+            radius = LiLinkRadius.Field,
+        )
+        LiLinkSkeletonBlock(modifier = Modifier.fillMaxWidth(0.38f), height = 14.dp)
+        LiLinkSkeletonBlock(modifier = Modifier.fillMaxWidth(), height = 150.dp, radius = LiLinkRadius.Card)
+        LiLinkSkeletonBlock(modifier = Modifier.fillMaxWidth(), height = 210.dp, radius = LiLinkRadius.Card)
+        LiLinkSkeletonBlock(modifier = Modifier.fillMaxWidth(), height = 96.dp, radius = LiLinkRadius.Card)
     }
 }

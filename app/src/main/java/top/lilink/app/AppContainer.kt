@@ -3,6 +3,7 @@ package top.lilink.app
 import android.content.Context
 import kotlinx.serialization.json.Json
 import top.lilink.app.core.net.ApiClient
+import top.lilink.app.core.net.MaintenanceSignals
 import top.lilink.app.core.net.PersistentCookieJar
 import top.lilink.app.core.net.SessionSignals
 import top.lilink.app.core.net.TlsTrust
@@ -37,11 +38,19 @@ class AppContainer(context: Context) {
         .cookieJar(cookieJar)
         .build()
 
+    /**
+     * Filled by [ApiClient] on any 503; the shell paints the maintenance page over every route.
+     * The probe gets its own client: same TLS anchors, no cookie jar, so a health check never carries
+     * a session and can never feed a 401 back into the session-expiry path.
+     */
+    val maintenance = MaintenanceSignals(TlsTrust.client(appContext), BuildConfig.API_BASE_URL)
+
     val api = ApiClient(
         baseUrl = BuildConfig.API_BASE_URL,
         client = httpClient,
         json = json,
         onUnauthorized = signals::notifyExpired,
+        onMaintenance = maintenance::notify,
     )
     val authApi = AuthApi(api, json)
 

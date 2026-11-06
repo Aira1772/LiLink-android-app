@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import top.lilink.app.core.net.ApiException
 import top.lilink.app.core.net.NetworkException
+import top.lilink.app.core.net.inlineMessage
 import top.lilink.app.data.auth.AuthApi
 import top.lilink.app.data.auth.SessionRepository
 
@@ -79,7 +80,7 @@ class ResetPasswordViewModel(
                 )
                 startCountdown()
             } catch (error: ApiException) {
-                val message = if (error.status == 429) "请求过于频繁，请稍后再试。" else error.message
+                val message = if (error.status == 429) "请求过于频繁，请稍后再试。" else error.inlineMessage()
                 _state.value = _state.value.copy(submitting = false, error = message)
             } catch (error: NetworkException) {
                 _state.value = _state.value.copy(submitting = false, error = error.message)
@@ -111,7 +112,7 @@ class ResetPasswordViewModel(
                 _state.value = _state.value.copy(submitting = false)
                 onSuccess()
             } catch (error: ApiException) {
-                _state.value = _state.value.copy(submitting = false, error = error.message)
+                _state.value = _state.value.copy(submitting = false, error = error.inlineMessage())
             } catch (error: NetworkException) {
                 _state.value = _state.value.copy(submitting = false, error = error.message)
             }

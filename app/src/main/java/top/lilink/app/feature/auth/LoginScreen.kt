@@ -81,10 +81,10 @@ fun LoginScreen(
 
         Spacer(Modifier.height(LiLinkSpacing.Xxl))
         LiLinkButton(
-            text = "登录",
+            text = if (state.retryInSeconds > 0) "${state.retryInSeconds} 秒后可重试" else "登录",
             onClick = { viewModel.submit(onLoggedIn) },
             loading = state.submitting,
-            enabled = !state.submitting,
+            enabled = !state.submitting && state.retryInSeconds == 0,
             modifier = Modifier.testTag("login-submit"),
         )
 

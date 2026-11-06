@@ -32,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,6 +87,7 @@ fun DashboardScaffold(
     selected: TabDestination,
     onSelectTab: (TabDestination) -> Unit,
     onOpenUserCenter: () -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     content: @Composable (PaddingValues) -> Unit,
 ) {
     var drawerOpen by remember { mutableStateOf(false) }
@@ -111,6 +113,7 @@ fun DashboardScaffold(
             },
             // The tabs live in the drawer now, so the content spans the full screen.
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { LiLinkSnackbar(snackbarHostState) },
             content = content,
         )
 

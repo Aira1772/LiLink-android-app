@@ -41,6 +41,12 @@ class ApiClient(
      * a 401 from `/auth/login` means "wrong password", not "your session died".
      */
     private val onUnauthorized: () -> Unit = {},
+    /**
+     * Called on any 503. The release gate answers every endpoint with 503 + `Retry-After` while an
+     * upgrade is running, so this is the one status that must be handled above the screen layer:
+     * whatever the user was doing, the app shows the maintenance page instead of an error toast.
+     */
+    private val onMaintenance: (retryAfterSeconds: Int?) -> Unit = {},
 ) {
     suspend fun get(path: String): String = execute("GET", path, null)
 
@@ -81,10 +87,12 @@ class ApiClient(
                 }
                 if (!res.isSuccessful) {
                     if (res.code == 401 && path.startsWith("/me")) onUnauthorized()
+                    val retryAfter = res.header("Retry-After")?.toIntOrNull()
+                    if (res.code == 503) onMaintenance(retryAfter)
                     throw ApiException(
                         status = res.code,
                         message = parseErrorMessage(text, res.code),
-                        retryAfterSeconds = res.header("Retry-After")?.toIntOrNull(),
+                        retryAfterSeconds = retryAfter,
                     )
                 }
                 text

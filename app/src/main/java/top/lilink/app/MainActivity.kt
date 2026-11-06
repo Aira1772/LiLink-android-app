@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import top.lilink.app.ui.LiLinkApp
+import top.lilink.app.ui.MaintenanceOverlay
 import top.lilink.app.ui.theme.LiLinkTheme
 
 class MainActivity : ComponentActivity() {
@@ -31,6 +32,10 @@ class MainActivity : ComponentActivity() {
                         .semantics { testTagsAsResourceId = true },
                 ) {
                     LiLinkApp(container)
+                    // Above the whole navigation host, including the splash: a 503 from `/auth/me`
+                    // during cold start is the same maintenance window as one from the home refresh,
+                    // and no route should be reachable while the API is closed for upgrades.
+                    MaintenanceOverlay(container.maintenance)
                 }
             }
         }

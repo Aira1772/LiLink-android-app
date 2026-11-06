@@ -58,3 +58,16 @@ internal fun userFacingMessage(raw: String): String {
     val trimmed = raw.trim()
     return API_ERROR_EN_TO_ZH[trimmed] ?: trimmed
 }
+
+/**
+ * The text a form should show for this failure, or null when another surface already owns it.
+ *
+ * A 503 is never a form's business: every screen is under the maintenance page at that moment, and
+ * repeating "系统正在升级" in a red field error only leaves a stale complaint on screen after the
+ * API has come back. Everything else — including 401, which is "wrong password" on the login form —
+ * belongs to the caller.
+ */
+fun ApiException.inlineMessage(): String? = when (status) {
+    503 -> null
+    else -> message
+}

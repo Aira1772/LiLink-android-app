@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import top.lilink.app.core.net.ApiException
 import top.lilink.app.core.net.NetworkException
+import top.lilink.app.core.net.inlineMessage
 import top.lilink.app.data.auth.AuthApi
 import top.lilink.app.data.auth.RegisterBody
 import top.lilink.app.data.auth.SchoolOption
@@ -91,7 +92,7 @@ class RegisterViewModel(
                 if (requiresReferral) loadSchools()
                 startCountdown()
             } catch (error: ApiException) {
-                val message = if (error.status == 429) "同一邮箱 30 秒内只能获取一次验证码，请稍后再试。" else error.message
+                val message = if (error.status == 429) "同一邮箱 30 秒内只能获取一次验证码，请稍后再试。" else error.inlineMessage()
                 update { copy(sendingCode = false, error = message) }
             } catch (error: NetworkException) {
                 update { copy(sendingCode = false, error = error.message) }
@@ -137,7 +138,7 @@ class RegisterViewModel(
                 update { copy(submitting = false) }
                 onSuccess()
             } catch (error: ApiException) {
-                update { copy(submitting = false, error = error.message) }
+                update { copy(submitting = false, error = error.inlineMessage()) }
             } catch (error: NetworkException) {
                 update { copy(submitting = false, error = error.message) }
             }
