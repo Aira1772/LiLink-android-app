@@ -12,6 +12,49 @@
 
 ---
 
+## `d34f5d1` feat(p1): three tighter drawer rows, user center behind the avatar
+
+**为什么**：抽屉原本四行 64dp，把「设置向」的用户中心也塞进匹配主环的标签里，视觉上像一张万能菜单；
+用户要求窄栏只放主环三项，账户入口挪回右上角头像。
+
+**改了什么**
+
+- `ui/navigation/Destinations`：`TabDestination` 增加 `inDrawer`（默认 `true`），`CENTER` 置 `false`；
+  文案「我的匹配 / 我的资料」缩为「匹配 / 资料」。
+- `ui/components/DashboardScaffold`：抽屉只渲染 `inDrawer` 的行；行高 64 → **52dp**（行上下内边距 4 → 2dp，
+  圆角 14 → 12dp，图标 24 → 22dp）；头像下拉菜单（修改密码 / 退出登录）删除，头像本身改为进入用户中心，
+  在该页时加 2dp `Brand` 描边（此时抽屉里没有任何一行是选中态，靠这圈描边指示位置）。
+- `ui/LiLinkApp`：`DashboardScaffold` 改传 `onOpenUserCenter`；修改密码与退出登录仍由用户中心页提供
+  （`center-reset-password` / `center-logout`），能力没有丢，只是入口下移了一层。
+
+**怎么验证**：本地栈（`adb reverse tcp:4000` + `-Plilink.apiBaseUrl=http://127.0.0.1:4000/v1`）出包装 Xperia 10 IV。
+`uiautomator` 读三行文字 bounds：y 依次 385 / 532 / 679，间距 147 px ≈ 56 dp（52 + 2×2），点名「首页 / 匹配 / 资料」
+且没有「用户中心」；点「匹配」行 → 抽屉关闭并落到「我的匹配」；点右上角头像 → 用户中心且头像描边出现，
+再点一次仍停在原页（`launchSingleTop`）；页内「修改密码」→ 重置密码，`BACK` 回到用户中心。`assembleDebug` 通过。
+
+**取舍**：头像不再有快捷菜单，退出登录要多走一步（头像 → 退出登录）；换来抽屉只表达「匹配主环」。
+
+---
+
+## `fc8c413` feat(p1): slide the drawer its full width and fade the scrim
+
+**为什么**：抽屉只位移面板宽度的 1/4（`slideInHorizontally { -it / 4 }`），起点就已经在屏内，
+动起来像「弹出」而不是「滑出」；遮罩用 `if (drawerOpen)` 瞬时出现/消失，和面板节拍完全脱节。
+
+**改了什么**（`ui/components/DashboardScaffold`）
+
+- 进入/退出改成整宽位移（`{ -it }`），并显式给 `animationSpec`：打开 300ms + `CubicBezierEasing(0.05, 0.7, 0.1, 1)`
+  （强减速，快起步、长收尾），关闭 220ms + `CubicBezierEasing(0.3, 0, 0.8, 0.15)`（加速离场）。
+- 遮罩从 `if (drawerOpen)` 换成 `AnimatedVisibility` + `fadeIn(260ms)` / `fadeOut(200ms)`（`LinearEasing`），
+  退出时保持组合直到面板离场，内容不会先变亮。
+
+**怎么验证**：`settings put global animator_duration_scale 5`（Compose 跟随系统动画缩放）后连拍 `screencap`：
+面板右缘依次 ≈418 px / ≈758 px / 810 px（1080 宽屏、栏宽 810）。旧实现最快只能到 1080 − 202 = 608 px，
+所以 418 px 这一帧本身就证明位移是整栏宽；同时遮罩在中间帧明显加深、离场末帧仍保持。`animator_duration_scale`
+复位 1.0 后再走一遍开合，无残影、无闪烁。
+
+---
+
 ## `0fae2d1` fix(p1): keep the dashboard view model alive across navigation
 
 **为什么**：`HomeViewModel` 只在 `startRoute` 是 dashboard 路由时才创建。但 `startRoute` 是**一次性**的值——
