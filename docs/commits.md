@@ -12,6 +12,28 @@
 
 ---
 
+## `c688092` fix(auth): slow the push down and speed the pop up
+
+**为什么**：进下一级页面偏赶、返回却要等，两个方向的手感不对称。之前进和出共用 `IncomingMillis` /
+`OutgoingMillis` 两个常量，只动一个方向必然连带改另一个——所以先把常量拆开，再分别调。
+
+**改了什么**
+
+- `ui/navigation/AuthTransitions`：四个时长各自独立——
+  `PushEnterMillis = 340`（新页，整屏，`LinearOutSlowInEasing`）、`PushExitMillis = 360`（被盖页，1/4 屏宽）、
+  `PopOutMillis = 220`（返回时上页右滑退出，`FastOutLinearInEasing`）、`PopEnterMillis = 240`（下页从 1/4 偏移处回位）。
+  缓动本身没换，`UnderlyingShift = 0.24f` 不变。
+
+**怎么验证**：`tools/agent/build.ps1` → `BUILD OK`；`:app:testDebugUnitTest` 20 例全绿。
+`animator_duration_scale=50`（340 ms → 17 s、220 ms → 11 s）下每 ~0.5 s 截一帧、量注册页按钮左缘：
+进：981 → 897 → 820 → 754 → 691 → 638 → 584 → 536 … → 58 px，16.4 s 到位（≈330 ms），逐段位移 84 / 77 / 66 / 63 / 57 / 53 / 52 / 48 px 仍单调递减；
+回：58 → 64 → 76 → 93 → 114 → 142 → 171 → 205 → … → 1000 px 用 10.1 s（≈200 ms）、10.65 s 完全消失，
+即返回比进入快三分之一以上。抽帧后已复原 `animator_duration_scale=1`。
+
+**取舍**：返回用 `FastOutLinearInEasing`（越走越快）而不是减速曲线——退场是「撤走」，加速离开更符合
+「快点让开」的意图；下页回位仍用减速曲线，因为它承载内容、需要落稳。两个方向的时长不再互锁，后续单点微调只改一个常量。
+
+---
 ## `098dc63` fix(auth): let the incoming page start fast and settle
 
 **为什么**：匀速在整屏宽的推进里显得机械——开头没有加速、落位没有收势，像把一页「平移」到位置上。
