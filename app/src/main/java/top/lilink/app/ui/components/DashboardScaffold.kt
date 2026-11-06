@@ -1,9 +1,13 @@
 package top.lilink.app.ui.components
 
-import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -38,8 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,12 +52,13 @@ import top.lilink.app.R
 import top.lilink.app.data.auth.AuthUser
 import top.lilink.app.ui.navigation.TabDestination
 import top.lilink.app.ui.theme.LiLinkColors
+import top.lilink.app.ui.theme.LiLinkSpacing
 
 /**
- * The signed-in shell: a 60dp brand header with the account menu and the four-tab bottom bar.
- *
- * Layout mirrors `apps/web/src/app/dashboard/_components/AppShell`, but sizes and colors use our own
- * tokens instead of copying the web's pixel values.
+ * The signed-in shell: a 60dp brand header with the account menu, plus a slide-in drawer that
+ * carries the four tabs vertically. Tapping the "LiLink" word in the header opens it; the drawer
+ * takes three quarters of the screen width and the tabs stack in its top rows in the same order the
+ * old bottom bar used.
  */
 @Composable
 fun DashboardScaffold(
@@ -63,25 +69,76 @@ fun DashboardScaffold(
     onLogout: () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    Scaffold(
-        containerColor = LiLinkColors.Canvas,
-        topBar = {
-            AppHeader(
-                user = user,
-                onResetPassword = onResetPassword,
-                onLogout = onLogout,
+    var drawerOpen by remember { mutableStateOf(false) }
+    val screenWidth = rememberScreenWidth()
+    val drawerWidth = (screenWidth * 0.75f).toInt()
+
+    // Without this, the system back key closes the whole app while the drawer is up — the drawer is
+    // an overlay the user expects to dismiss first.
+    BackHandler(enabled = drawerOpen) {
+        drawerOpen = false
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = LiLinkColors.Canvas,
+            topBar = {
+                AppHeader(
+                    user = user,
+                    onOpenDrawer = { drawerOpen = true },
+                    onResetPassword = onResetPassword,
+                    onLogout = onLogout,
+                )
+            },
+            // The tabs live in the drawer now, so the content spans the full screen.
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            content = content,
+        )
+
+        // Dim scrim; tapping it closes the drawer.
+        if (drawerOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(LiLinkColors.Ink.copy(alpha = 0.4f))
+                    .clickable { drawerOpen = false }
+                    .testTag("drawer-scrim"),
             )
-        },
-        bottomBar = { AppTabBar(selected = selected, onSelectTab = onSelectTab) },
-        // Bars own their insets, so the content padding must not add them a second time.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        content = content,
-    )
+        }
+
+        // The drawer slides in from the left and out the same way. The lambda parameter is the
+        // measured panel width in px, so the offset is expressed as a fraction of it.
+        AnimatedVisibility(
+            visible = drawerOpen,
+            enter = slideInHorizontally { -it / 4 },
+            exit = slideOutHorizontally { -it / 4 },
+        ) {
+            DrawerPanel(
+                selected = selected,
+                widthDp = drawerWidth,
+                onSelectTab = { tab ->
+                    drawerOpen = false
+                    onSelectTab(tab)
+                },
+            )
+        }
+    }
+}
+
+/** Full screen width in dp, so the drawer can take a fixed fraction of it. */
+@Composable
+private fun rememberScreenWidth(): Int {
+    val context = LocalContext.current
+    val metrics = context.resources.displayMetrics
+    return remember(metrics.widthPixels, metrics.density) {
+        (metrics.widthPixels / metrics.density).toInt()
+    }
 }
 
 @Composable
 private fun AppHeader(
     user: AuthUser?,
+    onOpenDrawer: () -> Unit,
     onResetPassword: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -98,20 +155,29 @@ private fun AppHeader(
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.brand_glyph),
-                contentDescription = null,
-                tint = Color.Unspecified,
-                modifier = Modifier.size(30.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "LiLink",
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                fontWeight = FontWeight.Medium,
-                fontSize = 19.sp,
-                color = LiLinkColors.Ink,
-            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenDrawer)
+                    .testTag("header-brand")
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.brand_glyph),
+                    contentDescription = null,
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(30.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "LiLink",
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 19.sp,
+                    color = LiLinkColors.Ink,
+                )
+            }
             Spacer(Modifier.weight(1f))
             AccountAvatar(user = user, onResetPassword = onResetPassword, onLogout = onLogout)
         }
@@ -178,61 +244,96 @@ private fun AccountAvatar(
     }
 }
 
+/**
+ * The slide-in panel: a header with the account, then the four tabs stacked as full-width rows in
+ * the old bottom-bar order. [widthDp] is the caller's three-quarters-of-screen figure.
+ */
 @Composable
-private fun AppTabBar(
+private fun DrawerPanel(
     selected: TabDestination,
+    widthDp: Int,
     onSelectTab: (TabDestination) -> Unit,
 ) {
-    Column(
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(widthDp.dp)
+            .background(LiLinkColors.Surface)
+            .testTag("drawer"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(
+                    start = LiLinkSpacing.Lg,
+                    end = LiLinkSpacing.Lg,
+                    top = LiLinkSpacing.Lg,
+                ),
+        ) {
+            Text(
+                text = "LiLink",
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Medium,
+                fontSize = 22.sp,
+                color = LiLinkColors.Ink,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "校园里的，认真相遇",
+                fontSize = 12.sp,
+                color = LiLinkColors.InkMuted,
+            )
+            Spacer(Modifier.height(LiLinkSpacing.Lg))
+            HorizontalDivider(thickness = 1.dp, color = LiLinkColors.Border)
+            Spacer(Modifier.height(LiLinkSpacing.Lg))
+
+            TabDestination.entries.forEach { tab ->
+                DrawerTabRow(
+                    tab = tab,
+                    active = tab == selected,
+                    onClick = { onSelectTab(tab) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerTabRow(
+    tab: TabDestination,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(LiLinkColors.Surface)
-            .navigationBarsPadding(),
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) LiLinkColors.BrandTint else Color.Transparent)
+            .clickable(onClick = onClick)
+            .testTag("drawer-tab-${tab.route}"),
     ) {
-        HorizontalDivider(thickness = 1.dp, color = LiLinkColors.Border)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .height(64.dp)
+                .padding(horizontal = LiLinkSpacing.Lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TabDestination.entries.forEach { tab ->
-                val active = tab == selected
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable { onSelectTab(tab) }
-                        .testTag("tab-${tab.route}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // The pill hugs the icon and label (like the web), while the tap target stays the
-                    // whole cell so a near-miss on the edge still switches tabs.
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (active) LiLinkColors.BrandTint else Color.Transparent)
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(tab.icon),
-                            contentDescription = null,
-                            tint = if (active) LiLinkColors.Brand else LiLinkColors.InkMuted,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = tab.label,
-                            fontSize = 11.sp,
-                            color = if (active) LiLinkColors.Brand else LiLinkColors.InkMuted,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+            Icon(
+                painter = painterResource(tab.icon),
+                contentDescription = null,
+                tint = if (active) LiLinkColors.Brand else LiLinkColors.InkMuted,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(LiLinkSpacing.Md))
+            Text(
+                text = tab.label,
+                fontSize = 15.sp,
+                fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                color = if (active) LiLinkColors.Brand else LiLinkColors.Ink,
+            )
         }
     }
 }
