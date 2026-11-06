@@ -245,14 +245,7 @@ private fun DashboardTab(
         user = state.user,
         selected = selected,
         onSelectTab = { navController.navigateToTab(it) },
-        onResetPassword = { navController.navigate(Routes.RESET_PASSWORD) },
-        onLogout = {
-            viewModel.logout {
-                navController.navigate(Routes.LOGIN) {
-                    popUpTo(0) { inclusive = true }
-                }
-            }
-        },
+        onOpenUserCenter = { navController.navigateToTab(TabDestination.CENTER) },
         content = content,
     )
 }

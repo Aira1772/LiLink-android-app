@@ -9,8 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,18 +74,17 @@ private const val ScrimFadeInMillis = 260
 private const val ScrimFadeOutMillis = 200
 
 /**
- * The signed-in shell: a 60dp brand header with the account menu, plus a slide-in drawer that
- * carries the four tabs vertically. Tapping the "LiLink" word in the header opens it; the drawer
- * takes three quarters of the screen width and the tabs stack in its top rows in the same order the
- * old bottom bar used.
+ * The signed-in shell: a 60dp brand header with the account avatar, plus a slide-in drawer that
+ * carries the three main tabs vertically. Tapping the "LiLink" word in the header opens the drawer;
+ * tapping the avatar opens the user center. The drawer takes three quarters of the screen width and
+ * the tabs stack in its top rows.
  */
 @Composable
 fun DashboardScaffold(
     user: AuthUser?,
     selected: TabDestination,
     onSelectTab: (TabDestination) -> Unit,
-    onResetPassword: () -> Unit,
-    onLogout: () -> Unit,
+    onOpenUserCenter: () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     var drawerOpen by remember { mutableStateOf(false) }
@@ -107,8 +104,8 @@ fun DashboardScaffold(
                 AppHeader(
                     user = user,
                     onOpenDrawer = { drawerOpen = true },
-                    onResetPassword = onResetPassword,
-                    onLogout = onLogout,
+                    onOpenUserCenter = onOpenUserCenter,
+                    userCenterActive = selected == TabDestination.CENTER,
                 )
             },
             // The tabs live in the drawer now, so the content spans the full screen.
@@ -170,8 +167,8 @@ private fun rememberScreenWidth(): Int {
 private fun AppHeader(
     user: AuthUser?,
     onOpenDrawer: () -> Unit,
-    onResetPassword: () -> Unit,
-    onLogout: () -> Unit,
+    onOpenUserCenter: () -> Unit,
+    userCenterActive: Boolean,
 ) {
     Column(
         modifier = Modifier
@@ -210,74 +207,58 @@ private fun AppHeader(
                 )
             }
             Spacer(Modifier.weight(1f))
-            AccountAvatar(user = user, onResetPassword = onResetPassword, onLogout = onLogout)
+            AccountAvatar(
+                user = user,
+                active = userCenterActive,
+                onClick = onOpenUserCenter,
+            )
         }
         HorizontalDivider(thickness = 1.dp, color = LiLinkColors.Border)
     }
 }
 
+/**
+ * The avatar is the user-center entry now: the drawer carries only the three match-flow tabs, so the
+ * account tab lives behind the face in the corner. A brand ring marks it while that tab is open,
+ * because no drawer row is lit at that point. Password reset and logout moved to that page with it.
+ */
 @Composable
 private fun AccountAvatar(
     user: AuthUser?,
-    onResetPassword: () -> Unit,
-    onLogout: () -> Unit,
+    active: Boolean,
+    onClick: () -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
     val initial = remember(user) { avatarInitial(user) }
 
-    Box {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(LiLinkColors.Coral, LiLinkColors.Accent),
-                    ),
-                )
-                .clickable { menuOpen = true }
-                .testTag("header-avatar"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = initial,
-                color = LiLinkColors.OnBrand,
-                fontWeight = FontWeight.Medium,
-                fontSize = 16.sp,
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(LiLinkColors.Coral, LiLinkColors.Accent),
+                ),
             )
-        }
-        DropdownMenu(
-            expanded = menuOpen,
-            onDismissRequest = { menuOpen = false },
-            containerColor = LiLinkColors.Surface,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, LiLinkColors.Border),
-            shadowElevation = 8.dp,
-        ) {
-            DropdownMenuItem(
-                text = { Text("修改密码", fontSize = 14.sp, color = LiLinkColors.Ink) },
-                onClick = {
-                    menuOpen = false
-                    onResetPassword()
-                },
-                modifier = Modifier.testTag("menu-reset-password"),
+            .then(
+                if (active) Modifier.border(2.dp, LiLinkColors.Brand, CircleShape) else Modifier,
             )
-            HorizontalDivider(thickness = 1.dp, color = LiLinkColors.Border)
-            DropdownMenuItem(
-                text = { Text("退出登录", fontSize = 14.sp, color = LiLinkColors.Ink) },
-                onClick = {
-                    menuOpen = false
-                    onLogout()
-                },
-                modifier = Modifier.testTag("menu-logout"),
-            )
-        }
+            .clickable(onClick = onClick)
+            .testTag("header-avatar"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initial,
+            color = LiLinkColors.OnBrand,
+            fontWeight = FontWeight.Medium,
+            fontSize = 16.sp,
+        )
     }
 }
 
 /**
- * The slide-in panel: a header with the account, then the four tabs stacked as full-width rows in
- * the old bottom-bar order. [widthDp] is the caller's three-quarters-of-screen figure.
+ * The slide-in panel: a header with the wordmark, then the three match-flow tabs stacked as
+ * full-width rows. The user center is not here — the header avatar opens it. [widthDp] is the
+ * caller's three-quarters-of-screen figure.
  */
 @Composable
 private fun DrawerPanel(
@@ -319,7 +300,8 @@ private fun DrawerPanel(
             HorizontalDivider(thickness = 1.dp, color = LiLinkColors.Border)
             Spacer(Modifier.height(LiLinkSpacing.Lg))
 
-            TabDestination.entries.forEach { tab ->
+            // The user center is not a row here: it opens from the avatar in the header.
+            TabDestination.entries.filter { it.inDrawer }.forEach { tab ->
                 DrawerTabRow(
                     tab = tab,
                     active = tab == selected,
@@ -339,8 +321,8 @@ private fun DrawerTabRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(if (active) LiLinkColors.BrandTint else Color.Transparent)
             .clickable(onClick = onClick)
             .testTag("drawer-tab-${tab.route}"),
@@ -348,7 +330,7 @@ private fun DrawerTabRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(52.dp)
                 .padding(horizontal = LiLinkSpacing.Lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -356,7 +338,7 @@ private fun DrawerTabRow(
                 painter = painterResource(tab.icon),
                 contentDescription = null,
                 tint = if (active) LiLinkColors.Brand else LiLinkColors.InkMuted,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.width(LiLinkSpacing.Md))
             Text(
