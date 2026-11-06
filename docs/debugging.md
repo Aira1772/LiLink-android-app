@@ -90,6 +90,44 @@ adb -s HQ625X4B01 reverse tcp:4000 tcp:4000
 测试账号：`android.test1@nefu.edu.cn / LocalTest123`、`android.test2@nefu.edu.cn / Android123`。
 完整说明见 [local-api.md](local-api.md)。
 
+### 4.1 造一轮能看的匹配（P3 现场）
+
+`Match` 的对方信息来自 `UserCycleDashboardSnapshot`，但**不要手写快照**：REVEALED 轮只要存在参与记录、
+缺快照行时，`DashboardSnapshotService.ensureSnapshots` 会用真实 builder 补一份。所以只需要写
+cycle / participation / match / participant 四张表。
+
+```sql
+-- 本周 OPEN（报名、改意向）
+insert into "MatchCycle" (id, codename, status, "revealAt", "participationDeadline")
+values ('cycle_p3_open', '桂花轮', 'OPEN', now() + interval '4 days', now() + interval '3 days');
+
+-- 上一轮 REVEALED（来信、历史）
+insert into "MatchCycle" (id, codename, status, "revealAt", "participationDeadline")
+values ('cycle_p3_revealed', '梧桐轮', 'REVEALED', now() - interval '2 hours', now() - interval '3 hours');
+
+insert into "CycleParticipation" ("cycleId", "userId", status, intent)
+select 'cycle_p3_open', id, 'OPTED_IN', 'BOTH' from "User" where email like 'android.test%';
+insert into "CycleParticipation" ("cycleId", "userId", status, intent)
+select 'cycle_p3_revealed', id, 'OPTED_IN', 'BOTH' from "User" where email like 'android.test%';
+
+insert into "Match" (id, "cycleId", score, "revealedAt", "introducedAt")
+values ('match_p3_demo', 'cycle_p3_revealed', 86.5, now() - interval '2 hours', now() - interval '2 hours');
+```
+
+`MatchParticipant` 两条，`profileSnapshot` 决定来信里显示的名字与四项事实，`introducedContactType/Value`
+就是「联系方式」那一行：
+
+```json
+{"introLine":"喜欢逛旧书店和夜跑，想找一个可以一起安静待着的人。","gender":"男",
+ "partnerGenders":["女"],"vipActive":false,"educationVerified":false}
+```
+
+- 改完名字/介绍要 `delete from "UserCycleDashboardSnapshot" where "cycleId"='cycle_p3_revealed'` 再重启 App，
+  否则看到的是旧快照。
+- `latestMatch` 只认**最近一轮** REVEALED，更早的匹配只在历史里；夹具里别再放更近的 REVEALED 轮次。
+- 验证完举报要复原三张表：`Report`、`Block`、`UserCycleDashboardSnapshot`（举报会写 Block，只删 Report 不够）。
+- 中文 SQL 用 `[System.IO.File]::WriteAllText($path, $sql, (New-Object System.Text.UTF8Encoding($false)))`
+  写文件再 `psql -f`；`psql -c` 直接传中文会 `invalid byte sequence for encoding "UTF8"`。
 ## 5. 验证提醒、401 与快照缓存
 
 三者的共同前提：本机 API 起着、设备 `adb reverse tcp:4000 tcp:4000`、包里 `-Plilink.apiBaseUrl=http://127.0.0.1:4000/v1`。
