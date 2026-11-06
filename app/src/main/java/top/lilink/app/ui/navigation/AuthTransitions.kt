@@ -2,8 +2,8 @@ package top.lilink.app.ui.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
@@ -17,12 +17,15 @@ import androidx.compose.animation.slideOutHorizontally
  * new page is opaque and drawn on top, so by the time it lands the old one has moved only a little —
  * that difference in speed is what reads as depth instead of a plain slide.
  *
+ * The incoming page moves at a constant speed: an eased start made the first frames so quick that
+ * the page seemed to snap into place, which read as abrupt rather than as a page being pushed in.
+ *
  * Popping runs the same idea backwards: the top page leaves to the right quickly, the page
  * underneath returns from its quarter-width offset slowly.
  */
 object AuthTransitions {
-    /** Fast enough to feel like a decision, slow enough to see the direction. */
-    const val IncomingMillis = 240
+    /** Slow enough to follow the edge across the screen; the covered page drifts underneath meanwhile. */
+    const val IncomingMillis = 300
 
     /** The underlying page keeps moving after it is already covered; the drift is the slow part. */
     const val OutgoingMillis = 320
@@ -30,14 +33,14 @@ object AuthTransitions {
     /** How far the covered page travels, as a fraction of its width. */
     const val UnderlyingShift = 0.24f
 
-    /** Fast off the mark, long settle — the same curve the drawer uses to open. */
-    private val IncomingEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    /** The new page keeps a steady pace all the way in — no front-loaded rush. */
+    private val IncomingEasing = LinearEasing
 
     private val OutgoingEasing = LinearOutSlowInEasing
 
     private val PopOutEasing = FastOutLinearInEasing
 
-    /** New page: from one full width to the right, on top, fast. */
+    /** New page: from one full width to the right, on top, at a constant speed. */
     fun forwardEnter(): EnterTransition = slideInHorizontally(
         animationSpec = tween(IncomingMillis, easing = IncomingEasing),
         initialOffsetX = { width -> width },
