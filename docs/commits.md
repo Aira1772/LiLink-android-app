@@ -12,6 +12,30 @@
 
 ---
 
+## `5558b6f` fix(auth): keep the auth pages clear of the navigation bar
+
+**为什么**：在 AI_player（Android 7.1.2 / 480×1120 / 密度 240 / 三键导航）上复测登录栈的滑动过渡，顺手发现
+一个与动效无关、但更严重的老缺陷：注册页滚到底后最后一行的「已有账号？返回登录」压在导航栏底下
+（`uiautomator` bounds `[48,1070][246,1096]`，导航栏顶边 1035），点击被系统吃掉。原因是
+`enableEdgeToEdge()` 让窗口延伸到导航栏之后，而三个 auth 页只消费了键盘 inset（`imePadding()`）。
+
+**改了什么**
+
+- `feature/auth/{Login,Register,ResetPassword}Screen`：滚动内容在 `imePadding()` 之后补 `navigationBarsPadding()`。
+  三页结构一致，同一个模式加三处。
+
+**怎么验证**：`tools/agent/build.ps1` → `BUILD OK`；`:app:testDebugUnitTest` 20 例全绿。
+同机复测：同样滚到底，「已有账号？返回登录」bounds 变成 `[48,951][246,977]`，落在导航栏（1035）之上；
+注册并登录按钮同步上移，「内容仍在栏下滚动、但最后一项一定能滚出来」的 edge-to-edge 观感保留。
+另外复测了过渡本身：登录 → 注册 / 忘记密码的推入与返回在 API 25 上都正常，10 倍慢放抽帧
+（`a7p-2.png` / `a7b-2.png`）无黑闪、无错位；`logcat` 只有系统 `BoostFramework` 的 NPE。
+
+**取舍**：inset 加在滚动内容内侧而非根布局——加在根布局会把导航栏高度的空白固定留在页面底部，
+滚动到底时内容提前停住；放在内容里则只影响“能不能滚出来”。也没改用 `WindowInsets.safeDrawing`：
+顶部状态栏目前由 48dp 标题间距和 `LiLinkTopBar` 自行处理，换成 safeDrawing 会把整页再往下推一截，
+变成与既有排版打架的新问题。
+
+---
 ## `c688092` fix(auth): slow the push down and speed the pop up
 
 **为什么**：进下一级页面偏赶、返回却要等，两个方向的手感不对称。之前进和出共用 `IncomingMillis` /
