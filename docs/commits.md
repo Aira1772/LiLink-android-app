@@ -12,6 +12,44 @@
 
 ---
 
+## `4fc36dc` feat(p1): cover the release window, login throttle, skeleton and snackbar
+
+**为什么**：P1 方案里还有三处异常态没落地——503 发布窗口、登录 429、首绘占位。前两个是「服务端已经在
+拒绝，界面却要么只弹一行红字、要么什么都没有」；第三个是首装没有快照时只能看转圈。真机取证还暴露出一个
+隐性缺陷：503 会被写进表单错误，服务恢复后红字仍挂在登录页上。
+
+**改了什么**
+
+- `core/net/MaintenanceSignals`（新）：把 503 + `Retry-After` 折算成一个带截止时间的窗口（默认 60 s，
+  上限 3600 s，重复 503 只延长不缩短）；`probe()` 走一条独立的裸 OkHttp（不带 cookie jar），
+  只 `GET {base}/health`、只认 2xx/3xx。
+- `ui/MaintenanceScreen`（新）：全屏盖住（含启动态，`MainActivity` 里与 `LiLinkApp` 同级），
+  倒计时到点自动探活，成功即撤下、失败续期；「立即重试」手动探活；返回键被吞掉。
+- `core/net/ApiClient`：新增 `onMaintenance` 回调，503 时带上 `Retry-After` 通知上层。
+- `core/net/ErrorMessages`：`ApiException.inlineMessage()` 对 503 返回 null——维护页已经承载这条信息，
+  表单再写一遍就是重复且过期。
+- `feature/auth/LoginViewModel`：`retryInSeconds` 从 `Retry-After` 起算（缺省 60 s），倒计时期间按钮
+  禁用并显示「N 秒后可重试」，提示条逐秒递减；其余接口只换成 `inlineMessage()`。
+- `ui/components/{States,Skeletons}`：`LiLinkSnackbar(hostState)` 与 `LiLinkSkeletonBlock`；
+  `HomeScreen` 首绘无快照时用骨架屏，`HomeViewModel` 报名/撤回成功后发一条一次性 message，
+  `DashboardScaffold` 用 `snackbarHost` 接着。
+- `tools/agent/mock-maintenance.ps1`（新）：本机 TcpListener 假 API，只回 503 / 429 / 401。
+
+**怎么验证**：`tools/agent/build.ps1` → `BUILD OK 1s`；`:app:testDebugUnitTest` 全绿（新增
+`MaintenanceSignalsTest` 9 例：默认窗口、`Retry-After` 生效、上限钳制、重复通知不缩短、`extend`、
+`clear`、死服务探活失败）。真机（Xperia 10 IV，`adb reverse` + `-Plilink.apiBaseUrl=http://127.0.0.1:8099/v1`）：
+冷启动首页 503 → 维护页出现 → 探活 503/503 → 200 后自行撤下回登录；登录提交 503 + `Retry-After: 4`
+→ 维护页，恢复后表单只剩用户填的邮箱密码、没有红字；再提交 429 + `Retry-After: 6` → 「请在 4 秒后重试」
++ 灰按钮「4 秒后可重试」，窗口结束复原。收尾改回默认域名重装，`BuildConfig.API_BASE_URL` 为
+`https://api.lilink.top/v1`，冷启动正常落到登录页。
+
+**取舍**：验证码/密码自动填充**没做**——Compose 1.7.5 的 `ContentType` 是 `internal`，要 Compose 1.8
+且 compileSdk 35，当前工具链只有 android-34，为一行语义升级整条工具链不划算，记在 `docs/overview.md`
+的已知缺口里。维护页没能做成路由而是一个盖层：503 可能来自任何页面（含启动恢复），做成路由会丢掉用户
+原来所在的页面。
+
+---
+
 ## `032c4d5` feat(p1): close the drawer at a constant fast speed
 
 **为什么**：`fc8c413` 给关闭配的是加速曲线 `CubicBezierEasing(0.3, 0, 0.8, 0.15)` + 220ms，
