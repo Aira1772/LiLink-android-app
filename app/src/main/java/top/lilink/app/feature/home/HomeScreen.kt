@@ -49,7 +49,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import top.lilink.app.data.home.HomeCycle
 import top.lilink.app.ui.components.LiLinkButton
+import top.lilink.app.ui.components.LiLinkCard
 import top.lilink.app.ui.components.LiLinkNotice
+import top.lilink.app.ui.components.LiLinkSecondaryButton
 import top.lilink.app.ui.components.LiLinkSkeletonBlock
 import top.lilink.app.ui.components.NoticeTone
 import top.lilink.app.ui.theme.LiLinkColors
@@ -125,6 +127,15 @@ fun HomeScreen(
 
                 item("campaign") {
                     CampaignCarousel(onOpenGuide = { showGuide = true })
+                }
+
+                if (state.matchPublished) {
+                    item("result") {
+                        ResultBanner(
+                            onOpenMatch = onOpenMatch,
+                            limited = state.matchVisibility == "LIMITED",
+                        )
+                    }
                 }
 
                 item("cycle") {
@@ -268,7 +279,7 @@ private fun CycleCard(
         if (cycle != null && parts != null) {
             Spacer(Modifier.height(LiLinkSpacing.Lg))
             Text(
-                text = if (state.matchPublished) "结果公布时间已到" else "距离匹配结果公布",
+                text = "距离匹配结果公布",
                 fontSize = 12.sp,
                 color = LiLinkColors.InkMuted,
             )
@@ -310,12 +321,6 @@ private fun CycleCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when {
-                state.matchPublished && cycle != null -> LiLinkButton(
-                    text = "查看匹配结果",
-                    onClick = onOpenMatch,
-                    modifier = Modifier.weight(1f),
-                )
-
                 cycle == null -> Unit
 
                 state.cycleLocked -> Unit
@@ -520,6 +525,47 @@ private fun GuideDialog(onDismiss: () -> Unit) {
     )
 }
 
+/**
+ * Reveal banner, shown above the cycle card. The card below keeps describing this week's sign-up, so
+ * a member who already received last week's letter still sees whether they need to opt in again.
+ */
+@Composable
+private fun ResultBanner(onOpenMatch: () -> Unit, limited: Boolean) {
+    LiLinkCard(modifier = Modifier.testTag("home-result")) {
+        Text(
+            text = "结果已公布",
+            fontSize = 11.sp,
+            color = LiLinkColors.Brand,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = if (limited) "上一轮匹配已受限" else "上一轮的来信已经揭晓",
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.Medium,
+            fontSize = 20.sp,
+            lineHeight = 28.sp,
+            color = LiLinkColors.Ink,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = if (limited) {
+                "对方的可识别信息已隐藏，可到「我的匹配」查看说明。"
+            } else {
+                "对方给你写了一封信，去「我的匹配」拆开看看。"
+            },
+            fontSize = 13.sp,
+            lineHeight = 21.sp,
+            color = LiLinkColors.InkSecondary,
+        )
+        Spacer(Modifier.height(LiLinkSpacing.Lg))
+        LiLinkSecondaryButton(
+            text = "查看匹配结果",
+            onClick = onOpenMatch,
+            modifier = Modifier.testTag("home-open-match"),
+        )
+    }
+}
+
 /** Which of the three guide steps the user is currently on. */
 private fun activeStep(state: HomeUiState): Int = when {
     state.cycle?.optedIn == true -> 3
@@ -530,7 +576,6 @@ private fun activeStep(state: HomeUiState): Int = when {
 private fun cycleStatusText(state: HomeUiState): String {
     val cycle = state.cycle
     return when {
-        state.matchPublished -> "结果已公布"
         cycle == null -> "报名未开放"
         cycle.optedIn -> "报名成功"
         state.cycleLocked -> "报名未开放"
@@ -542,7 +587,6 @@ private fun cycleTitleText(state: HomeUiState): String {
     val cycle = state.cycle
     return when {
         cycle == null -> "当前暂无开放的匹配"
-        state.matchPublished -> "本轮匹配结果已公布"
         cycle.optedIn -> "你已报名本轮匹配"
         state.cycleLocked -> "本轮报名已截止"
         state.questionnaireDoneAt == null -> "先完成资料，再报名匹配"
@@ -554,7 +598,6 @@ private fun cycleDescriptionText(state: HomeUiState): String {
     val cycle = state.cycle
     return when {
         cycle == null -> "每周二晚公布结果，下一轮开启后这里会出现报名入口。"
-        state.matchPublished -> "本轮结果已公布，去「我的匹配」查看这封信。"
         cycle.optedIn -> {
             val intent = intentLabel(state.intent)
             "本轮代号 ${cycle.codename}，结果将在 ${shortDateTime(cycle.revealAt)} 公布。你的匹配意向：$intent"

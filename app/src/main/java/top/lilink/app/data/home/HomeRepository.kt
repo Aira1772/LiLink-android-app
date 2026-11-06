@@ -8,6 +8,21 @@ import top.lilink.app.core.net.ApiClient
 import java.time.Instant
 
 /**
+ * Everything one dashboard read produces: the cacheable [snapshot] plus the parts that must stay in
+ * memory ([match] carries the counterpart's contact details, which are never written to disk).
+ */
+data class HomePayload(
+    val snapshot: HomeSnapshot,
+    val match: MatchDetail? = null,
+    /** `VISIBLE` / `LIMITED`; null when there is no revealed match. */
+    val matchVisibility: String? = null,
+    /** `REPORTED` / `BLOCKED` / `ACCOUNT_DEACTIVATED` when the round is limited. */
+    val matchLimitedReason: String? = null,
+    /** Past rounds that produced a match, keyed by cycle id. Memory only, same reason as [match]. */
+    val historyMatches: Map<String, MatchDetail> = emptyMap(),
+)
+
+/**
  * Last-known home state. [refreshHome] is what the first screen calls; [refreshCycle] is the light
  * poll the 15-minute worker uses so a background check does not pay for the questionnaire and
  * contact-preference joins that `/me/page-bootstrap/home` performs.
@@ -23,7 +38,7 @@ class HomeRepository(
     /** True when a previous session left a snapshot behind, i.e. the dashboard has something to show offline. */
     suspend fun hasCache(): Boolean = withContext(Dispatchers.IO) { store.load() != null }
 
-    suspend fun refreshHome(): HomeSnapshot {
+    suspend fun refreshHome(): HomePayload {
         val response = api.decode(api.get(HOME_PATH), HomeResponse.serializer())
         val dashboard = response.dashboard
         val snapshot = HomeSnapshot(
@@ -33,12 +48,21 @@ class HomeRepository(
             unreadCoupons = dashboard.couponAgenda?.unreadAvailableCount ?: 0,
             matchPublished = dashboard.latestMatch != null,
             syncedAt = System.currentTimeMillis(),
-            questionnaireDoneAt = response.questionnaireSubmittedAt?.let(::parseInstant),
+            questionnaireDoneAt = (response.dashboard.questionnaireSubmittedAt ?: response.questionnaireSubmittedAt)?.let(::parseInstant),
             intent = dashboard.currentCycle?.intent ?: lastIntent(),
             history = dashboard.recentMatchHistory.mapNotNull { it.toHistory() },
+            lastRound = dashboard.lastRevealedRound?.toLastRound(),
         )
         withContext(Dispatchers.IO) { store.save(snapshot) }
-        return snapshot
+        return HomePayload(
+            snapshot = snapshot,
+            match = dashboard.latestMatch?.toDetail(),
+            matchVisibility = dashboard.latestMatchVisibility,
+            matchLimitedReason = dashboard.latestMatchLimitedReason,
+            historyMatches = dashboard.recentMatchHistory.mapNotNull { item ->
+                item.match?.let { item.cycleId to it.toDetail() }
+            }.toMap(),
+        )
     }
 
     /** Returns the current cycle (or null when the server has none) and refreshes the cache. */
@@ -56,15 +80,26 @@ class HomeRepository(
      * when the questionnaire is incomplete or the cycle is locked, so the caller just displays
      * `ApiException.message`.
      */
-    suspend fun joinCycle(intent: String) {
+    suspend fun joinCycle(intent: String): HomePayload {
         api.put(PARTICIPATION_PATH, json.encodeToString(JoinBody.serializer(), JoinBody(optIn = true, intent = intent)))
-        refreshHome()
+        return refreshHome()
     }
 
     /** Opt out of the current cycle; also used by the "取消报名" secondary action. */
-    suspend fun leaveCycle() {
+    suspend fun leaveCycle(): HomePayload {
         api.put(PARTICIPATION_PATH, json.encodeToString(JoinBody.serializer(), JoinBody(optIn = false, intent = null)))
-        refreshHome()
+        return refreshHome()
+    }
+
+    /**
+     * Reports the counterpart of a revealed match. The endpoint answers `{ok:true}`; the dashboard is
+     * re-read afterwards because reporting flips the round to LIMITED (the server hides the other
+     * participant), and the screens must show that immediately.
+     */
+    suspend fun reportMatch(matchId: String, reason: String, details: String?): HomePayload {
+        val body = ReportBody(reason = reason, details = details?.trim()?.takeIf { it.isNotEmpty() })
+        api.post(REPORT_PATH.replace("{matchId}", matchId), json.encodeToString(ReportBody.serializer(), body))
+        return refreshHome()
     }
 
     fun clear() {
@@ -77,11 +112,15 @@ class HomeRepository(
         const val HOME_PATH = "/me/page-bootstrap/home"
         const val DASHBOARD_PATH = "/me/dashboard"
         const val PARTICIPATION_PATH = "/me/participation"
+        const val REPORT_PATH = "/me/matches/{matchId}/report"
     }
 }
 
 @Serializable
 private data class JoinBody(val optIn: Boolean, val intent: String? = null)
+
+@Serializable
+private data class ReportBody(val reason: String, val details: String? = null)
 
 private fun HomeCycleDto.toCycle(): HomeCycle? {
     val revealAtMillis = parseInstant(revealAt) ?: return null
@@ -95,15 +134,48 @@ private fun HomeCycleDto.toCycle(): HomeCycle? {
     )
 }
 
+private fun HomeLastRoundDto.toLastRound(): HomeLastRound = HomeLastRound(
+    cycleId = cycleId,
+    codename = codename,
+    revealAt = parseInstant(revealAt),
+    participationStatus = participationStatus,
+    matched = matched,
+)
+
 private fun HomeHistoryDto.toHistory(): HomeHistory? {
-    val id = cycleId ?: return null
+    val id = cycleId.takeIf { it.isNotBlank() } ?: return null
     return HomeHistory(
         cycleId = id,
-        codename = codename ?: "上一轮",
+        codename = codename.ifBlank { "上一轮" },
         revealAt = revealAt?.let(::parseInstant),
-        matched = matched == true,
+        matched = result == "MATCHED" || match != null,
+        result = result,
+        visibility = visibility,
+        limitedReason = limitedReason,
     )
 }
+
+private fun HomeMatchDto.toDetail(): MatchDetail = MatchDetail(
+    id = id,
+    score = score,
+    introducedAt = introducedAt?.let(::parseInstant),
+    reportStatus = reportStatus,
+    participants = participants.map { it.toParticipant() },
+)
+
+private fun HomeParticipantDto.toParticipant(): MatchParticipant = MatchParticipant(
+    userId = userId,
+    displayName = displayName,
+    introLine = introLine,
+    email = email,
+    schoolName = schoolName,
+    gender = gender,
+    partnerGenders = partnerGenders,
+    weeklyIntent = weeklyIntent,
+    vipActive = vipActive == true,
+    educationVerified = educationVerified == true,
+    contact = contact?.let { PublicContact(type = it.type, label = it.label, value = it.value) },
+)
 
 private fun parseInstant(value: String): Long? =
     runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()

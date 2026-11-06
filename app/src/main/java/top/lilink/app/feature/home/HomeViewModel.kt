@@ -15,8 +15,11 @@ import top.lilink.app.data.auth.AuthUser
 import top.lilink.app.data.auth.SessionRepository
 import top.lilink.app.data.home.HomeCycle
 import top.lilink.app.data.home.HomeHistory
+import top.lilink.app.data.home.HomeLastRound
+import top.lilink.app.data.home.HomePayload
 import top.lilink.app.data.home.HomeRepository
 import top.lilink.app.data.home.HomeSnapshot
+import top.lilink.app.data.home.MatchDetail
 
 data class HomeUiState(
     val user: AuthUser? = null,
@@ -24,6 +27,14 @@ data class HomeUiState(
     val availableCoupons: Int = 0,
     val unreadCoupons: Int = 0,
     val matchPublished: Boolean = false,
+    /** The revealed match with the counterpart's details. Memory only; null while offline. */
+    val match: MatchDetail? = null,
+    /** `VISIBLE` / `LIMITED` for [match]. */
+    val matchVisibility: String? = null,
+    val matchLimitedReason: String? = null,
+    val lastRound: HomeLastRound? = null,
+    /** Past rounds that produced a match, keyed by cycle id. Memory only, like [match]. */
+    val historyMatches: Map<String, MatchDetail> = emptyMap(),
     val syncedAt: Long? = null,
     val loading: Boolean = true,
     val refreshing: Boolean = false,
@@ -39,6 +50,8 @@ data class HomeUiState(
     val joining: Boolean = false,
     /** Error from the last opt-in attempt, shown inside the cycle card instead of as a page error. */
     val joinError: String? = null,
+    val reporting: Boolean = false,
+    val reportError: String? = null,
     /** One-shot confirmation for the snackbar; cleared once the shell has shown it. */
     val message: String? = null,
 ) {
@@ -59,11 +72,17 @@ data class HomeUiState(
             val deadline = cycle?.deadline ?: return false
             return System.currentTimeMillis() >= deadline
         }
+
+    /** True when a match was revealed but the details are not in memory yet (cold start, offline). */
+    val matchPending: Boolean get() = matchPublished && match == null
 }
 
 /**
  * Home = the cached first frame plus one background refresh. The cache is read before the network
  * call (§3.3), so a cold start on a bad network still shows last week's cycle with a "stale" banner.
+ *
+ * The match tab renders from the same state: one `/me/page-bootstrap/home` answer feeds both tabs,
+ * which is also why the reveal details do not need a second endpoint.
  */
 class HomeViewModel(
     private val session: SessionRepository,
@@ -102,7 +121,7 @@ class HomeViewModel(
     private suspend fun doRefresh() {
         _state.update { it.copy(refreshing = true) }
         try {
-            apply(repository.refreshHome())
+            applyPayload(repository.refreshHome())
             _state.update { it.copy(loading = false, refreshing = false, stale = false, error = null) }
         } catch (error: ApiException) {
             // A 401 is handled globally: the navigation host leaves for login, so painting a
@@ -131,8 +150,7 @@ class HomeViewModel(
         viewModelScope.launch {
             _state.update { it.copy(joining = true, joinError = null) }
             try {
-                repository.joinCycle(intent)
-                repository.cached()?.let { apply(it) }
+                applyPayload(repository.joinCycle(intent))
                 _state.update {
                     it.copy(joining = false, joinError = null, message = "已报名本周匹配，截止前可以随时撤回。")
                 }
@@ -150,8 +168,7 @@ class HomeViewModel(
         viewModelScope.launch {
             _state.update { it.copy(joining = true, joinError = null) }
             try {
-                repository.leaveCycle()
-                repository.cached()?.let { apply(it) }
+                applyPayload(repository.leaveCycle())
                 _state.update { it.copy(joining = false, message = "已撤回本周报名。") }
             } catch (error: ApiException) {
                 val message = if (error.status == 401) null else error.inlineMessage()?.let(::joinMessage)
@@ -164,6 +181,40 @@ class HomeViewModel(
 
     fun dismissJoinError() {
         _state.update { it.copy(joinError = null) }
+    }
+
+    /**
+     * Reports the counterpart of a revealed match. The server accepts one report per match and
+     * answers with a Chinese message for the repeat case, which is surfaced as-is.
+     */
+    fun submitReport(matchId: String, reason: String, details: String?) {
+        if (_state.value.reporting) return
+        viewModelScope.launch {
+            _state.update { it.copy(reporting = true, reportError = null) }
+            try {
+                applyPayload(repository.reportMatch(matchId, reason, details))
+                _state.update {
+                    it.copy(
+                        reporting = false,
+                        reportError = null,
+                        message = "已收到举报，我们会尽快处理。",
+                    )
+                }
+            } catch (error: ApiException) {
+                val message = if (error.status == 401) {
+                    null
+                } else {
+                    error.inlineMessage()?.let(::reportMessage)
+                }
+                _state.update { it.copy(reporting = false, reportError = message) }
+            } catch (error: NetworkException) {
+                _state.update { it.copy(reporting = false, reportError = error.message) }
+            }
+        }
+    }
+
+    fun dismissReportError() {
+        _state.update { it.copy(reportError = null) }
     }
 
     /** The shell has shown [HomeUiState.message]; drop it so a recomposition does not replay it. */
@@ -186,6 +237,21 @@ class HomeViewModel(
     private fun joinMessage(raw: String): String =
         if (raw.any { it in '\u4e00'..'\u9fff' }) raw else "暂时无法更新匹配意向，请稍后再试。"
 
+    private fun reportMessage(raw: String): String =
+        if (raw.any { it in '\u4e00'..'\u9fff' }) raw else "举报未提交成功，请稍后再试。"
+
+    private fun applyPayload(payload: HomePayload) {
+        apply(payload.snapshot)
+        _state.update {
+            it.copy(
+                match = payload.match,
+                matchVisibility = payload.matchVisibility,
+                matchLimitedReason = payload.matchLimitedReason,
+                historyMatches = payload.historyMatches,
+            )
+        }
+    }
+
     private fun apply(snapshot: HomeSnapshot) {
         val reminderCycle = snapshot.cycle?.takeIf { it.optedIn }
         // The scheduler owns the truth here: it knows whether an alarm could actually be armed.
@@ -202,6 +268,7 @@ class HomeViewModel(
                 questionnaireDoneAt = snapshot.questionnaireDoneAt,
                 intent = snapshot.intent,
                 history = snapshot.history,
+                lastRound = snapshot.lastRound,
             )
         }
     }
