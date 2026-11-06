@@ -12,6 +12,47 @@
 
 ---
 
+## `0fae2d1` fix(p1): keep the dashboard view model alive across navigation
+
+**为什么**：`HomeViewModel` 只在 `startRoute` 是 dashboard 路由时才创建。但 `startRoute` 是**一次性**的值——
+冷启动落登录页后，`startRoute` 永远是 `LOGIN`；登录成功导航到 `HOME` 时，`HOME` 目的 lambda 里
+`checkNotNull(dashboardViewModel)` 拿到 null，直接抛 `IllegalStateException: Required value was null.`
+（am_crash 事件缓冲 `LiLinkApp.kt:169`）。也就是**每次从登录进首页都会崩**，真机日志里表现为
+「登录成功后应用退出、桌面出现」。
+
+**改了什么**
+
+- `ui/LiLinkApp`：`dashboardViewModel` 改为 shell 生命周期内无条件创建（`viewModel { ... }` 不再依赖 `route`）；
+  四处 `checkNotNull` 去掉。未登录的 shell 最多多发一次 `/me` 401 探测，由全局会话处理吸收。
+
+**怎么验证**：本地栈（`adb reverse` + `-Plilink.apiBaseUrl`）清数据后登录 test1，首页正常渲染不再崩；
+logcat events 缓冲 `am_crash` 计 0；随后完成抽屉全流程（见下条提交）。
+
+---
+
+## `bddfd45` feat(p1): replace the bottom tab bar with a slide-in drawer
+
+**为什么**：把底部四格标签栏换成点左上角「LiLink」从左侧滑出的折叠栏——用户要求的版式，
+四个标签（首页 / 我的匹配 / 我的资料 / 用户中心）在栏里上下排四行。
+
+**改了什么**
+
+- `ui/components/DashboardScaffold`：底栏（`AppTabBar`）删除；页头品牌块（鸽标 + LiLink 字）变可点
+  （`header-brand`），点它开抽屉。抽屉宽为屏宽的 3/4（`screenWidth * 0.75`，`AnimatedVisibility` +
+  `slideInHorizontally{ -it / 4 }`），全屏 40% 遮罩（`drawer-scrim`）可点关闭，`BackHandler` 让系统返回键
+  先关抽屉而不是退出应用；栏内 4 个 `drawer-tab-*` 行（64dp、选中 `BrandTint`），点行关栏并导航。
+- 栏内保留 LiLink 标题 + 副标「校园里的，认真相遇」+ 分隔线，页头头像菜单（修改密码 / 退出登录）不变。
+
+**怎么验证**：本地栈（`adb reverse tcp:4000`，`-Plilink.apiBaseUrl=http://127.0.0.1:4000/v1` 出包）。
+`flow.ps1` 从首页点 `header-brand`，断言四行 + 副标全在；逐个点 match / center / profile / home 行，
+每步断言目标页标题；点遮罩、按返回键都能关栏；`uiautomator` 实测栏宽 809/1080 px（恰 75%），
+4 个 tab 行各 56dp 高。`build.ps1 -Quiet` 通过，`assembleDebug` 4s 增量。
+
+**取舍**：用户原话「4/3 屏宽」大于全屏、物理上放不下，按 3/4（75%）实现；未登录时 shell 多一次
+`/me` 探测的开销（上一条提交引入）换取导航切换不重建、不重复拉取。
+
+---
+
 ## `26fb505` feat(p1): lay the app out like the web mobile shell
 
 **为什么**：P1 的首页只是一个卡片，而网站移动端早就有页头、四个标签和完整的首页信息顺序。
