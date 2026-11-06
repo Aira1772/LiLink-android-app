@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -114,7 +115,14 @@ fun DashboardScaffold(
             // The tabs live in the drawer now, so the content spans the full screen.
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { LiLinkSnackbar(snackbarHostState) },
-            content = content,
+            // Every page scrolls, so insetting the viewport is enough: the last row can always be
+            // scrolled clear of the navigation bar, which otherwise covers it on three-button
+            // devices.
+            content = { padding ->
+                Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+                    content(padding)
+                }
+            },
         )
 
         // Dim scrim; tapping it closes the drawer. It fades rather than appearing at full opacity,
