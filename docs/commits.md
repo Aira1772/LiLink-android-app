@@ -12,6 +12,31 @@
 
 ---
 
+## `edc9782` fix(auth): lift the form above the keyboard on Android 7
+
+**为什么**：在 AI_player（Android 7.1.2 / API 25）上点注册页最下面的「确认密码」，键盘直接盖住这个字段
+（字段 bounds `[30,837][450,921]`，键盘顶边约 707），页面也不会自己滚——输入时看不见自己输的字。
+`imePadding()` 在 API 30 以下一直报 0：窗口不再为键盘让位（edge-to-edge），Compose 拿不到 inset。
+
+**改了什么**
+
+- 新增 `ui/components/ImeInsets.kt` 的 `Modifier.keyboardPadding()`：30+ 直接委托 `imePadding()`；
+  7.x 用 `View.getWindowVisibleDisplayFrame` 量出被遮住的高度（键盘收起时这段正好是导航栏高度，
+  用「超过窗口高度 1/5」的门槛过滤掉），以 `padding(bottom = …)` 的形式交给布局。
+- `LoginScreen` / `RegisterScreen` / `ResetPasswordScreen`：把 `keyboardPadding()` 从
+  `verticalScroll()` 之后挪到之前——inset 加在滚动视口外，键盘弹出时视口才会变矮，聚焦的字段才可能被
+  滚到键盘之上（加在内容里只会多出一段空白）。
+
+**怎么验证**：`tools/agent/build.ps1` → `BUILD OK`；`:app:testDebugUnitTest` 20 例全绿。AI_player 上复测：
+点「确认密码」后页面自动上滚，字段框底 668、键盘顶 675，光标与输入都在可见区；登录页同样能滚到
+「登录」按钮。键盘收起、页面回到常规排版时与改动前一致（导航栏 inset 仍在滚动内容里，最后一行仍可
+滚到栏上）。
+
+**取舍**：没有为了键盘去关掉 edge-to-edge（那会连带改掉状态栏与标题区的既有排版），也没有升级
+WindowInsets API；7.x 用最朴素的可见区域测量，30+ 一行不写。门槛用「窗口高度 1/5」而不是精确等于
+导航栏高度，是为了容错不同 ROM 的导航栏与状态栏尺寸。
+
+---
 ## `5558b6f` fix(auth): keep the auth pages clear of the navigation bar
 
 **为什么**：在 AI_player（Android 7.1.2 / 480×1120 / 密度 240 / 三键导航）上复测登录栈的滑动过渡，顺手发现

@@ -125,6 +125,7 @@ app/src/main/java/top/lilink/app/
 | 登录 429 倒计时 | mock 第二次 `POST /v1/auth/login` 回 429 + `Retry-After: 6`：提示条逐秒显示「尝试次数过多，请在 4 秒后重试。」，主按钮同时变灰并显示「4 秒后可重试」，倒计时结束自动恢复「登录」 |
 | 维护页覆盖启动态 | 冷启动首个请求即 503 时，维护页盖在启动页之上（`MainActivity` 里与 `LiLinkApp` 同级），不会先闪一帧空白首页 |
 | Android 7.1 登录栈 | AI_player（480×1120 / API 25 / 密度 240）上复测：登录 → 注册 / 忘记密码的横向推进与返回均正常，10 倍慢放抽帧（`a7p-2.png` 推入中、`a7b-2.png` 返回中）两页各自底色实心、无黑闪、无错位；`logcat` 只有系统 `BoostFramework` 的 NPE，无应用异常 |
+| Android 7 键盘 | AI_player（API 25）上点表单最下面的「确认密码」：修复前键盘直接盖住该字段（bounds `[30,837][450,921]`，键盘顶边约 707）且页面不滚动；`imePadding()` 在 30 以下一直报 0（窗口不再为键盘让位），改为 `keyboardPadding()`（30+ 仍是 `imePadding()`，7.x 用 `getWindowVisibleDisplayFrame` 量遮挡高度）并放到 `verticalScroll()` 之前，键盘弹出后页面自动上滚，字段落在键盘之上（框底 668 / 键盘顶 675）；登录页也能滚到「登录」按钮 |
 | 登录栈横向推进 | 登录 → 注册 / 忘记密码不再是渐隐：被盖住的页面 360 ms 慢速左移 1/4 屏宽，新页面在上层 340 ms **先快后慢**从右侧扫入（`LinearOutSlowInEasing`；50 倍慢放下每 ~0.5 s 截一帧量注册按钮左缘：981 → 897 → 820 → 754 → 691 → 638 → 584 → 536 px… 逐段 84 / 77 / 66 / 63 / 57 / 53 / 52 / 48 px 单调递减，16.4 s/50× ≈ 330 ms 走完）；返回明显更快：上页 220 ms 右滑退出（`FastOutLinearInEasing`，左缘 58 → 1000 px 用 10.1 s/50× ≈ 200 ms），下页 240 ms 从 1/4 偏移处回位；10 倍慢放抽帧（`reg2-1.png` / `back-1.png`）确认两页各自底色实心、交界无透字，落定后页面完整 |
 
 ## 未验证 / 已知缺口
@@ -141,6 +142,7 @@ app/src/main/java/top/lilink/app/
   （`NumberPassword` / `Password` / `Email`）走，升级 Compose 后只要在 `LiLinkTextField` 上加一个参数即可。
 - **骨架屏与 Snackbar 未在登录态真机上走通**：这两处只在「已登录且有数据」时出现，本次 mock 只覆盖
   503 / 429 两条链路，因此只有编译 + 单测保证，没有截图证据。
+- **`keyboardPadding()` 的 30+ 分支未复测**：30 及以上直接走原来的 `imePadding()`，本轮 Xperia 没接线，只有 API 25 的真机证据；下次接上 API 34 的设备时顺带确认键盘弹出时表单仍然正确上让。
 - 仓库尚未配置 remote，也没有 release 签名与 CI 流水线（P5）。
 
 ## 文档索引
