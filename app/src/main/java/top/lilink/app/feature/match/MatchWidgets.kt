@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -38,6 +40,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -587,6 +590,9 @@ internal fun ReportDialog(
 ) {
     var reason by remember { mutableStateOf(REPORT_REASONS.first()) }
     var details by remember { mutableStateOf("") }
+    val submit: () -> Unit = {
+        if (!reporting) onSubmit(reason, details.trim().takeIf { it.length >= 2 })
+    }
 
     AlertDialog(
         onDismissRequest = { if (!reporting) onDismiss() },
@@ -627,6 +633,10 @@ internal fun ReportDialog(
                     value = details,
                     onValueChange = { if (it.length <= REPORT_DETAILS_MAX_LENGTH) details = it },
                     placeholder = { Text("补充说明（可选）", fontSize = 13.sp) },
+                    // The keyboard's action key submits: on Android 7–10 a floating dialog does not
+                    // shrink for the IME, so 提交举报 can sit under the keyboard while typing.
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier

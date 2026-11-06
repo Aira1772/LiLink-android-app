@@ -53,6 +53,7 @@ import top.lilink.app.ui.components.LiLinkError
 import top.lilink.app.ui.components.LiLinkLoading
 import top.lilink.app.ui.components.LiLinkSecondaryButton
 import top.lilink.app.ui.components.LiLinkTextField
+import top.lilink.app.ui.components.keyboardPadding
 import top.lilink.app.ui.theme.LiLinkColors
 import top.lilink.app.ui.theme.LiLinkSpacing
 
@@ -161,7 +162,9 @@ private fun ProfileContent(
     val form = state.form
     val today = remember { java.time.LocalDate.now() }
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        // Without this the keyboard simply covers the field being typed into on Android 7–10:
+        // those windows keep their full height, so the list never scrolls the field into view.
+        modifier = modifier.fillMaxSize().keyboardPadding(),
         contentPadding = PaddingValues(
             start = LiLinkSpacing.Xl,
             end = LiLinkSpacing.Xl,
@@ -267,7 +270,6 @@ private fun ProfileContent(
                                 label = "年",
                                 value = form.birthYear,
                                 placeholder = "选择",
-                                suffix = " 年",
                                 onClick = {
                                     onOpenPicker(
                                         PickerSpec(
@@ -286,7 +288,6 @@ private fun ProfileContent(
                                 label = "月",
                                 value = form.birthMonth,
                                 placeholder = "选择",
-                                suffix = " 月",
                                 onClick = {
                                     onOpenPicker(
                                         PickerSpec(
@@ -313,8 +314,9 @@ private fun ProfileContent(
                             PickerField(
                                 label = "日",
                                 value = form.birthDay,
-                                placeholder = if (form.birthYear.isBlank() || form.birthMonth.isBlank()) "先选年月" else "选择",
-                                suffix = " 日",
+                                // 年/月/日 are spelled out above each field; repeating them inside made the
+                                // value too wide for three fields on a 320dp phone.
+                                placeholder = if (form.birthYear.isBlank() || form.birthMonth.isBlank()) "先选" else "选择",
                                 enabled = form.birthYear.isNotBlank() && form.birthMonth.isNotBlank(),
                                 onClick = {
                                     onOpenPicker(

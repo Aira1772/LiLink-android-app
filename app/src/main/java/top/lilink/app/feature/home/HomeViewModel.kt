@@ -94,6 +94,19 @@ class HomeViewModel(
     private var started = false
 
     init {
+        // The shell builds this model before anyone signs in, so the first refresh already happens
+        // without a cookie and comes back 401. Without this collector the home stays on that empty
+        // error frame (and `started` keeps it there) until the process is restarted.
+        viewModelScope.launch {
+            session.user.collect { user ->
+                val signedIn = user != null && _state.value.user == null
+                _state.update { it.copy(user = user) }
+                if (signedIn) {
+                    started = false
+                    start()
+                }
+            }
+        }
         viewModelScope.launch {
             val cached = repository.cached()
             if (cached != null) {

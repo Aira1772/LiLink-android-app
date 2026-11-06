@@ -1,4 +1,4 @@
-﻿# Dev environment — verified 2026-11-05
+# Dev environment — verified 2026-11-05
 
 > 日常命令见 [debugging.md](debugging.md)；本文只记录一次性安装过程与踩坑。
 
@@ -133,6 +133,18 @@ Verified on the API 25 device: `HTTP 200 · {"ok":true,"service":"lilink-api",..
 9. **Assertions must poll.** After tapping submit, the button shows a spinner until the
    network returns; a single dump right after the tap sees no error text yet. `flow.ps1`
    polls `-ExpectTimeoutSeconds` (default 10 s) instead of asserting once.
+10. **The keyboard covers fields on API 25.** Android 7–10 keep the window at full height
+    when the IME opens, so a `LazyColumn` never scrolls the focused field into view.
+    `Modifier.keyboardPadding()` (`ui/components/ImeInsets.kt`) computes the gap from
+    `getWindowVisibleDisplayFrame` and must be applied to the scroll container — the auth
+    screens already did; the profile page (P3 retrospective) did not.
+11. **Floating dialogs do not resize for the IME either.** `setSoftInputMode(ADJUST_RESIZE)`
+    on a Compose `AlertDialog` window is ignored on API 25 (the window is floating, the
+    system only pans it), so a button below a text field ends up under the keyboard. The
+    report dialog now submits from the keyboard's Done action (`ImeAction.Done`).
+12. **`java.time` needs desugaring.** `LocalDate`/`Instant` work on API 25 only because
+    `coreLibraryDesugaring` is enabled; removing it breaks the profile's age line and the
+    reminder scheduling at runtime, not at compile time.
 
 ## First-build cost (cold)
 

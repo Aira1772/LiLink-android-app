@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -215,6 +216,11 @@ fun PickerField(
                 text = value.ifBlank { placeholder } + if (value.isBlank()) "" else suffix,
                 fontSize = 15.sp,
                 color = if (value.isBlank()) LiLinkColors.InkMuted else LiLinkColors.Ink,
+                // Three of these share a row on a 320dp phone; wrapping turned "1994 年" into two
+                // lines and pushed every field below it out of line, so keep the value on one line.
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Icon(
