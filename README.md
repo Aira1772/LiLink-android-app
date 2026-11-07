@@ -70,7 +70,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 每秒刷新、状态轮询退避到 20 s，核销/过期/作废自动收尾）；邀请页（邀请码、6 渠道复制并上报 `SHARE`、
 微信 / 二维码分发）；VIP 只读 + 激活码激活（ACTIVATED / EXTENDED / REACTIVATED / ALREADY_REDEEMED
 四种结果文案），**购买一律跳系统浏览器**打开云猫小铺 `https://catfk.com/item/ry2djy`；学历认证支持
-邀请码 + 学校选择与教育邮箱验证码两条路径。应用图标也在这轮落地（与网站 `icon-512.png` 同源的
+邀请码 + 学校选择与教育邮箱验证码两条路径。用户中心补齐「身份徽章」（`VIP ✦` / 教育用户）与
+**注销账号**（密码 + 输入「注销账号」二次确认；5xx 进入「结果待确认」并用 `/auth/me` 复核，不会
+让用户盲目重试）。应用图标也在这轮落地（与网站 `icon-512.png` 同源的
 adaptive icon，见 `tools/agent/make-icons.ps1`）。
 
 真机矩阵（端到端，非模拟）：

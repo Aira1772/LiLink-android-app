@@ -250,10 +250,19 @@ fun LiLinkApp(container: AppContainer) {
                 factory = viewModelFactory {
                     initializer {
                         CenterViewModel(
-                        container.vipRepository,
-                        container.educationRepository,
-                        container.couponRepository,
-                    )
+                            vipRepository = container.vipRepository,
+                            educationRepository = container.educationRepository,
+                            couponRepository = container.couponRepository,
+                            accountRepository = container.accountRepository,
+                            onAccountDeleted = {
+                                // The account is gone: drop the cookie and every cache, then leave
+                                // the dashboard entirely (popUpTo(0) also clears the auth back stack).
+                                container.session.clear()
+                                navController.navigate(Routes.LOGIN) {
+                                    popUpTo(0) { inclusive = true }
+                                }
+                            },
+                        )
                     }
                 },
             )

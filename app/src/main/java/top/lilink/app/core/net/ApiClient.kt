@@ -54,7 +54,7 @@ class ApiClient(
 
     suspend fun put(path: String, bodyJson: String? = null): String = execute("PUT", path, bodyJson)
 
-    suspend fun delete(path: String): String = execute("DELETE", path, null)
+    suspend fun delete(path: String, bodyJson: String? = null): String = execute("DELETE", path, bodyJson)
 
     private suspend fun execute(method: String, path: String, bodyJson: String?): String =
         withContext(Dispatchers.IO) {
@@ -64,7 +64,11 @@ class ApiClient(
                 .apply {
                     when (method) {
                         "GET" -> get()
-                        "DELETE" -> delete()
+                        "DELETE" -> if (bodyJson == null) {
+                            delete()
+                        } else {
+                            delete(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
+                        }
                         else -> {
                             val body = (bodyJson ?: "{}").toRequestBody(JSON_MEDIA_TYPE)
                             method(method, body)
@@ -86,7 +90,11 @@ class ApiClient(
                     Log.d("LiLink.Api", "$method ${request.url.encodedPath} → ${res.code}")
                 }
                 if (!res.isSuccessful) {
-                    if (res.code == 401 && path.startsWith("/me")) onUnauthorized()
+                    // `/me/account` answers 401 for a wrong password, which is a form error, not a
+                    // dead session: the user stays signed in and sees the message in the dialog.
+                    if (res.code == 401 && path.startsWith("/me") && !path.startsWith("/me/account")) {
+                        onUnauthorized()
+                    }
                     val retryAfter = res.header("Retry-After")?.toIntOrNull()
                     if (res.code == 503) onMaintenance(retryAfter)
                     throw ApiException(

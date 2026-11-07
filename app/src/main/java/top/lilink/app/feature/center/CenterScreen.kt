@@ -35,14 +35,24 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.lilink.app.BuildConfig
 import top.lilink.app.R
+import top.lilink.app.data.account.AccountRepository
 import top.lilink.app.data.education.EducationStatus
 import top.lilink.app.data.vip.VipStatus
 import top.lilink.app.feature.home.HomeUiState
 import top.lilink.app.feature.home.HomeViewModel
 import top.lilink.app.feature.vip.vipExpiryLine
+import top.lilink.app.ui.components.LiLinkButton
+import top.lilink.app.ui.components.LiLinkNotice
+import top.lilink.app.ui.components.LiLinkPasswordField
+import top.lilink.app.ui.components.LiLinkSecondaryButton
+import top.lilink.app.ui.components.LiLinkTextButton
+import top.lilink.app.ui.components.LiLinkTextField
+import top.lilink.app.ui.components.NoticeTone
 import top.lilink.app.ui.components.avatarInitial
 import top.lilink.app.ui.theme.LiLinkColors
 import top.lilink.app.ui.theme.LiLinkRadius
@@ -86,17 +96,32 @@ fun CenterScreen(
         verticalArrangement = Arrangement.spacedBy(LiLinkSpacing.Lg),
     ) {
         item("heading") {
-            Text(
-                text = "用户中心",
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Medium,
-                fontSize = 26.sp,
-                color = LiLinkColors.Ink,
-                modifier = Modifier.testTag("center-title"),
-            )
+            Column {
+                Text(
+                    text = "用户中心",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 26.sp,
+                    color = LiLinkColors.Ink,
+                    modifier = Modifier.testTag("center-title"),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "管理你的账号与权益。",
+                    fontSize = 13.sp,
+                    color = LiLinkColors.InkSecondary,
+                )
+            }
         }
 
-        item("identity") { IdentityCard(state = state, onOpenProfile = onOpenProfile) }
+        item("identity") {
+            IdentityCard(
+                state = state,
+                vipActive = center.vip?.active == true,
+                educationVerified = center.education?.verified,
+                onOpenProfile = onOpenProfile,
+            )
+        }
 
         item("vip") { VipCard(vip = center.vip, onOpen = onOpenVip) }
 
@@ -127,6 +152,14 @@ fun CenterScreen(
                 )
                 HorizontalDivider(thickness = 1.dp, color = LiLinkColors.Border)
                 ActionRow(
+                    label = "注销账号",
+                    icon = R.drawable.ic_chevron_right,
+                    testTag = "center-delete-account",
+                    tone = LiLinkColors.Danger,
+                    onClick = centerViewModel::openDeleteDialog,
+                )
+                HorizontalDivider(thickness = 1.dp, color = LiLinkColors.Border)
+                ActionRow(
                     label = "退出登录",
                     icon = R.drawable.ic_logout,
                     testTag = "center-logout",
@@ -144,10 +177,26 @@ fun CenterScreen(
             )
         }
     }
+
+    if (center.delete.open) {
+        DeleteAccountDialog(
+            state = center.delete,
+            onPasswordChange = centerViewModel::updateDeletePassword,
+            onConfirmationChange = centerViewModel::updateDeleteConfirmation,
+            onDismiss = centerViewModel::closeDeleteDialog,
+            onSubmit = centerViewModel::submitDelete,
+            onRecheck = centerViewModel::confirmDeleteResult,
+        )
+    }
 }
 
 @Composable
-private fun IdentityCard(state: HomeUiState, onOpenProfile: () -> Unit) {
+private fun IdentityCard(
+    state: HomeUiState,
+    vipActive: Boolean,
+    educationVerified: Boolean?,
+    onOpenProfile: () -> Unit,
+) {
     val user = state.user
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -169,12 +218,23 @@ private fun IdentityCard(state: HomeUiState, onOpenProfile: () -> Unit) {
         }
         Spacer(Modifier.width(LiLinkSpacing.Lg))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = user?.displayName?.takeIf { it.isNotBlank() } ?: "未命名同学",
-                fontFamily = FontFamily.Serif,
-                fontSize = 22.sp,
-                color = LiLinkColors.Ink,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = user?.displayName?.takeIf { it.isNotBlank() } ?: "未命名同学",
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 22.sp,
+                    color = LiLinkColors.Ink,
+                )
+                Spacer(Modifier.width(LiLinkSpacing.Sm))
+                if (vipActive) IdentityBadge(text = "VIP ✦", testTag = "center-badge-vip", gold = true)
+                if (educationVerified != null) {
+                    IdentityBadge(
+                        text = if (educationVerified) "教育用户" else "非教育用户",
+                        testTag = "center-badge-education",
+                        gold = false,
+                    )
+                }
+            }
             Spacer(Modifier.height(2.dp))
             Text(text = user?.email.orEmpty(), fontSize = 13.sp, color = LiLinkColors.InkSecondary)
             Spacer(Modifier.height(6.dp))
@@ -187,6 +247,23 @@ private fun IdentityCard(state: HomeUiState, onOpenProfile: () -> Unit) {
                     .testTag("center-open-profile"),
             )
         }
+    }
+}
+
+@Composable
+private fun IdentityBadge(text: String, testTag: String, gold: Boolean) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(LiLinkRadius.Pill))
+            .background(if (gold) LiLinkColors.GoldSoft else LiLinkColors.SuccessSoft)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .testTag(testTag),
+    ) {
+        Text(
+            text = text,
+            fontSize = 10.sp,
+            color = if (gold) LiLinkColors.GoldInk else LiLinkColors.Success,
+        )
     }
 }
 
@@ -395,7 +472,13 @@ private fun BenefitCard(
 }
 
 @Composable
-private fun ActionRow(label: String, icon: Int, testTag: String, onClick: () -> Unit) {
+private fun ActionRow(
+    label: String,
+    icon: Int,
+    testTag: String,
+    onClick: () -> Unit,
+    tone: Color = LiLinkColors.Ink,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -404,12 +487,99 @@ private fun ActionRow(label: String, icon: Int, testTag: String, onClick: () -> 
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, fontSize = 14.sp, color = LiLinkColors.Ink, modifier = Modifier.weight(1f))
+        Text(text = label, fontSize = 14.sp, color = tone, modifier = Modifier.weight(1f))
         Icon(
             painter = painterResource(icon),
             contentDescription = null,
-            tint = LiLinkColors.InkMuted,
+            tint = if (tone == LiLinkColors.Ink) LiLinkColors.InkMuted else tone,
             modifier = Modifier.size(16.dp),
         )
+    }
+}
+
+/**
+ * Account deletion. Two-step by design: the web build requires the password *and* a typed
+ * confirmation, and a 5xx must not invite a blind retry — see [DeleteAccountState.uncertain].
+ */
+@Composable
+private fun DeleteAccountDialog(
+    state: DeleteAccountState,
+    onPasswordChange: (String) -> Unit,
+    onConfirmationChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSubmit: () -> Unit,
+    onRecheck: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = { if (!state.submitting) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = LiLinkSpacing.Xl)
+                .clip(RoundedCornerShape(LiLinkRadius.Sheet))
+                .background(LiLinkColors.Surface)
+                .padding(LiLinkSpacing.Xl)
+                .testTag("center-delete-dialog"),
+        ) {
+            Text(
+                text = "注销账号",
+                fontFamily = FontFamily.Serif,
+                fontSize = 20.sp,
+                color = LiLinkColors.Ink,
+            )
+            Spacer(Modifier.height(LiLinkSpacing.Md))
+            LiLinkNotice(
+                text = "注销后，这个账号将无法再登录或参加匹配。",
+                tone = NoticeTone.Danger,
+            )
+            Spacer(Modifier.height(LiLinkSpacing.Sm))
+            Text(
+                text = "原邮箱会释放，可重新注册。",
+                fontSize = 12.sp,
+                color = LiLinkColors.InkSecondary,
+            )
+            Spacer(Modifier.height(LiLinkSpacing.Lg))
+            LiLinkPasswordField(
+                value = state.password,
+                onValueChange = onPasswordChange,
+                label = "当前登录密码",
+                enabled = !state.submitting && !state.uncertain,
+            )
+            Spacer(Modifier.height(LiLinkSpacing.Md))
+            LiLinkTextField(
+                value = state.confirmation,
+                onValueChange = onConfirmationChange,
+                label = "输入“注销账号”确认",
+                placeholder = AccountRepository.CONFIRMATION,
+                enabled = !state.submitting && !state.uncertain,
+            )
+            if (state.error != null) {
+                Spacer(Modifier.height(LiLinkSpacing.Md))
+                LiLinkNotice(text = state.error, tone = NoticeTone.Danger)
+            }
+            Spacer(Modifier.height(LiLinkSpacing.Xl))
+            LiLinkButton(
+                text = "确认注销账号",
+                onClick = onSubmit,
+                enabled = state.canSubmit,
+                loading = state.submitting,
+            )
+            if (state.uncertain) {
+                Spacer(Modifier.height(LiLinkSpacing.Sm))
+                LiLinkSecondaryButton(
+                    text = if (state.checking) "正在确认账号状态…" else "重新确认账号状态",
+                    onClick = onRecheck,
+                    enabled = !state.checking,
+                )
+            }
+            Spacer(Modifier.height(LiLinkSpacing.Sm))
+            LiLinkTextButton(
+                text = "暂不注销，返回",
+                onClick = onDismiss,
+                enabled = !state.submitting,
+            )
+        }
     }
 }

@@ -9,6 +9,7 @@ import top.lilink.app.core.net.SessionSignals
 import top.lilink.app.core.net.TlsTrust
 import top.lilink.app.core.reminder.RevealReminderScheduler
 import top.lilink.app.core.security.SecureStore
+import top.lilink.app.data.account.AccountRepository
 import top.lilink.app.data.auth.AuthApi
 import top.lilink.app.data.auth.SessionRepository
 import top.lilink.app.data.coupons.CouponRepository
@@ -66,6 +67,7 @@ class AppContainer(context: Context) {
     val referralRepository = ReferralRepository(api, json)
     val vipRepository = VipRepository(api, json)
     val educationRepository = EducationRepository(api, json)
+    val accountRepository = AccountRepository(api, json)
     val reminderScheduler = RevealReminderScheduler(appContext)
 
     val session = SessionRepository(authApi, cookieJar) {
