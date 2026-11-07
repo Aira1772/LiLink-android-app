@@ -12,6 +12,34 @@
 
 ---
 
+## `21b5ebc` feat(p4): finish the user center — identity badges and account deletion
+
+**为什么**：对照 Web 的 `user-center.tsx`，App 的用户中心还差两件事：昵称旁的 `MemberIdentity` 徽章，
+以及头像菜单里的「注销账号」。缺了它们，P4 的「用户中心」只是能看不能管。
+
+**改了什么**
+
+- `core/net/ApiClient.kt`：`delete(path, bodyJson)` 支持带体；401 处理加例外——`/me/account` 的 401
+  是「密码不正确」的表单错误，`/auth/me` 在会话前缀之外，两者都不触发全局登出。
+- `data/account/AccountRepository.kt`（新增）：`DELETE /me/account` + `isStillSignedIn()`（走 `GET /auth/me`：
+  200 → 仍登录、401 → 已注销、其他/网络 → 不知道）；`CONFIRMATION = "注销账号"`。
+- `feature/center/CenterViewModel.kt`：`DeleteAccountState` 把「密码 ≥ 8 位 + 确认文案完全一致 + 不在提交中 +
+  非待确认态」收成一个 `canSubmit`；≥500 或网络异常 → `uncertain`，自动复核会话，禁止盲目重试。
+- `feature/center/CenterScreen.kt`：副题「管理你的账号与权益。」、昵称旁 `IdentityBadge`（`VIP ✦` /
+  `教育用户` / `非教育用户`）、危险色「注销账号」行与二次确认弹窗。
+- 单测 `DeleteAccountStateTest`（3 例）。
+
+**怎么验证**：`testDebugUnitTest` 54 例全绿，`assembleDebug` 13,706 KB 装机；真机打开弹窗，密码/确认
+任一不满足时「确认注销账号」保持禁用（`tools/agent/out/p4-36-center-badges.png`、`p4-37-delete-dialog.png`）。
+服务端契约用 curl 单独验证：错密码 → 401「密码不正确，账号未注销。」；确认文案不符 → 400；
+成功 → `{"ok":true}`，随后 `/auth/me` 401。
+
+**踩坑**：KDoc 里写 `/me/*` 会让 Kotlin 的块注释嵌套（`/*` 又开一层），编译器报「Unclosed comment」并
+连带整文件失效——注释里别出现 `/*`。另外 adb 无法输入中文，注销的成功路径没能在 UI 上点通，
+只验到弹窗与门控。
+
+---
+
 ## `db6c90b` feat(p4): entitlements — coupons with TOTP code, referrals, VIP activation, education
 
 **为什么**：P0–P3 把「注册 → 填资料 → 报名 → 看匹配」跑通了，但整个变现与增长层还是占位：
