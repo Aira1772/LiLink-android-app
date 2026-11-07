@@ -12,6 +12,14 @@ object WebLinks {
     const val VIP = "$BASE/dashboard/vip"
     const val ONE_TO_ONE = "$BASE/one-to-one"
     const val FAQ = "$BASE/faq"
+
+    /**
+     * The 云猫 storefront that sells VIP activation codes. Payment never happens inside the app:
+     * the code is bought in the browser and redeemed with `POST /me/vip/activate`.
+     */
+    const val VIP_SHOP = "https://catfk.com/item/ry2djy"
+    const val SUPPORT_EMAIL = "support@lilink.top"
+    const val SUPPORT_WECHAT = "LiLink5201314"
 }
 
 fun openExternal(context: Context, url: String) {

@@ -31,11 +31,20 @@ import top.lilink.app.feature.auth.RegisterViewModel
 import top.lilink.app.feature.auth.ResetPasswordScreen
 import top.lilink.app.feature.auth.ResetPasswordViewModel
 import top.lilink.app.feature.center.CenterScreen
+import top.lilink.app.feature.center.CenterViewModel
+import top.lilink.app.feature.coupons.CouponsScreen
+import top.lilink.app.feature.coupons.CouponsViewModel
+import top.lilink.app.feature.education.EducationScreen
+import top.lilink.app.feature.education.EducationViewModel
 import top.lilink.app.feature.home.HomeScreen
 import top.lilink.app.feature.home.HomeViewModel
 import top.lilink.app.feature.match.MatchScreen
 import top.lilink.app.feature.profile.ProfileScreen
 import top.lilink.app.feature.profile.ProfileViewModel
+import top.lilink.app.feature.referrals.ReferralsScreen
+import top.lilink.app.feature.referrals.ReferralsViewModel
+import top.lilink.app.feature.vip.VipScreen
+import top.lilink.app.feature.vip.VipViewModel
 import top.lilink.app.ui.components.DashboardScaffold
 import top.lilink.app.ui.navigation.AuthTransitions
 import top.lilink.app.ui.navigation.Routes
@@ -237,6 +246,17 @@ fun LiLinkApp(container: AppContainer) {
         }
 
         composable(Routes.CENTER) {
+            val centerViewModel: CenterViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        CenterViewModel(
+                        container.vipRepository,
+                        container.educationRepository,
+                        container.couponRepository,
+                    )
+                    }
+                },
+            )
             DashboardTab(
                 navController = navController,
                 viewModel = dashboardViewModel,
@@ -244,7 +264,12 @@ fun LiLinkApp(container: AppContainer) {
             ) { padding ->
                 CenterScreen(
                     viewModel = dashboardViewModel,
+                    centerViewModel = centerViewModel,
                     onOpenProfile = { navController.navigateToTab(TabDestination.PROFILE) },
+                    onOpenCoupons = { navController.navigate(Routes.COUPONS) },
+                    onOpenReferrals = { navController.navigate(Routes.REFERRALS) },
+                    onOpenVip = { navController.navigate(Routes.VIP) },
+                    onOpenEducation = { navController.navigate(Routes.EDUCATION) },
                     onResetPassword = { navController.navigate(Routes.RESET_PASSWORD) },
                     onLogout = {
                         dashboardViewModel.logout {
@@ -256,6 +281,60 @@ fun LiLinkApp(container: AppContainer) {
                     modifier = Modifier.padding(padding),
                 )
             }
+        }
+
+        composable(Routes.COUPONS) {
+            val couponsViewModel: CouponsViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer { CouponsViewModel(container.couponRepository) }
+                },
+            )
+            CouponsScreen(
+                viewModel = couponsViewModel,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.REFERRALS) {
+            val referralsViewModel: ReferralsViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer { ReferralsViewModel(container.referralRepository) }
+                },
+            )
+            ReferralsScreen(
+                viewModel = referralsViewModel,
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(Routes.VIP) {
+            val vipViewModel: VipViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer { VipViewModel(container.vipRepository) }
+                },
+            )
+            VipScreen(
+                viewModel = vipViewModel,
+                onBack = { navController.popBackStack() },
+                // Advanced filters live in the profile tab's VIP-gated section; leave this page first
+                // so the tab stack does not grow a second copy of it.
+                onOpenAdvancedFilters = {
+                    navController.popBackStack()
+                    navController.navigateToTab(TabDestination.PROFILE)
+                },
+            )
+        }
+
+        composable(Routes.EDUCATION) {
+            val educationViewModel: EducationViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer { EducationViewModel(container.educationRepository) }
+                },
+            )
+            EducationScreen(
+                viewModel = educationViewModel,
+                onBack = { navController.popBackStack() },
+            )
         }
     }
 }

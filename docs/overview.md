@@ -30,6 +30,7 @@ LiLink（校园里的，认真相遇）的 **Android 原生客户端**：Kotlin 
 | Kotlin / Compose BOM | 2.0.21 / 2024.10.01 |
 | 导航 / 序列化 | navigation-compose 2.8.4 / kotlinx-serialization 1.7.3 |
 | 网络 | OkHttp 4.12.0（手写 `ApiClient`，不引 Retrofit） |
+| 二维码 | ZXing core 3.5.3（离线渲染，编码器随包） |
 | JVM target | 17（`coreLibraryDesugaring` 兜住 minSdk 23 缺的 `java.time`） |
 | applicationId | `top.lilink.app`（debug 加 `.debug` 后缀，可与正式包共存） |
 
@@ -44,16 +45,26 @@ app/src/main/java/top/lilink/app/
 │   ├── net/                  ApiClient、错误文案映射、PersistentCookieJar、TlsTrust（补信任锚）、SessionSignals
 │   ├── security/             SecureStore（AndroidKeyStore AES/GCM）
 │   ├── reminder/             揭晓提醒：RevealReminderScheduler / Notifier / AlarmReceiver / BootReceiver / SyncWorker
-│   └── WebLinks.kt           跳浏览器的 URL 常量（条款/隐私/VIP/一对一）
+│   ├── coupon/               CouponTotp（RFC 6238，60 s / 6 位 / SHA1 / ±1 窗口 + Base32 解码）
+│   ├── qr/                   QrCodes（ZXing 离线生成核销码/邀请二维码）
+│   └── WebLinks.kt           跳浏览器的 URL 常量（条款/隐私/VIP/云猫小铺/客服/一对一）
 ├── data/auth/                AuthDtos、AuthApi、SessionRepository
 ├── data/home/                HomeDtos、HomeSnapshot、SnapshotStore、HomeRepository（快照缓存）
+├── data/coupons/             CouponDtos、CouponRepository（overview / page / redeem-secret / status / read-state）
+├── data/referral/            ReferralDtos、ReferralRepository（summary / recordShare）
+├── data/vip/                 VipDtos、VipRepository（status / activate）
+├── data/education/           EducationDtos、EducationRepository（status / invite / 邮箱验证码 / schools）
 ├── feature/auth/             登录 / 注册 / 找回密码 + 各自 ViewModel
 ├── feature/home/             首页（问候、活动轮播、本周匹配卡、参与指引）+ 意向弹层 + ViewModel
 ├── feature/match/            我的匹配（本周参与条、来信空态、过往记录）
 ├── feature/profile/          我的资料（身份卡 + 关于我 / 生活习惯 / 择偶期待分组）
-├── feature/center/           用户中心（身份卡、VIP 卡、我的权益、账号操作）
+├── feature/center/           用户中心（身份卡、VIP 卡、教育卡、我的权益、账号操作）+ CenterViewModel
+├── feature/coupons/          优惠券列表 + 核销码弹层（二维码 / 倒计时 / 轮询收尾）
+├── feature/referrals/        我的邀请（邀请码、名额、分享渠道弹层、邀请二维码）
+├── feature/vip/              VIP 只读 + 激活码激活（购买跳浏览器）
+├── feature/education/        学历认证（邀请码 / 教育邮箱两种方式）
 └── ui/                       LiLinkApp(NavHost)、Splash、theme（Colors/Typography/Tokens）、
-                              components（Button/Input/Card/States/DashboardScaffold）、
+                              components（Button/Input/Card/States/DashboardScaffold/SchoolPickerDialog/QrCodeImage）、
                               navigation（Routes / Destinations）
 ```
 
@@ -65,6 +76,10 @@ app/src/main/java/top/lilink/app/
 
 依赖方向：`feature → data → core`。全部在单模块 `:app` 内，P2 页面变多后再拆 Gradle 模块。
 
+应用图标由 `tools/agent/make-icons.ps1` 从网站品牌图 `LiLink-main/apps/web/public/icons/icon-512.png`
+一次性派生：5 档 `mipmap-*/ic_launcher(_round|_foreground).png` + `mipmap-anydpi-v26/ic_launcher*.xml`
+（前景画布 108dp、安全区 66dp），底色 `#FAF9F3`。
+
 ## 阶段划分与进度
 
 | 阶段 | 内容 | 人日 | 状态 |
@@ -73,14 +88,27 @@ app/src/main/java/top/lilink/app/
 | **P1 骨架与认证** | 设计系统、导航、通用态、会话/缓存/提醒、登录、注册、找回 | 14.5 | ✅ 完成 |
 | **P2 资料** | 名片、问卷全题型、硬性条件、联系方式 | 13 | ✅ 完成 |
 | **P3 匹配主环** | 首页、意向弹层、我的匹配、历史 | 10 | ✅ 完成 |
-| **P4 权益** | 用户中心、优惠券动态码、邀请、VIP、学历 | 9.5 | ⬜ |
+| **P4 权益** | 用户中心、优惠券动态码、邀请、VIP、学历 | 9.5 | ✅ 完成 |
 | **P5 打磨与分发** | 离线/错误态、R8、深链、更新检查、README | 4 | ⬜ |
 | | | **54** | |
 
 1 人全职 ≈ 12.5 周；P0–P3（40.5 人日）即可形成「能注册 → 能填资料 → 能报名 → 能看匹配」的核心闭环。
 
-> 界面先行：四个标签页的版式已按网站移动端排好（首页可报名/改意向、我的匹配、我的资料、用户中心），
-> 但 P4 的优惠券、VIP 激活仍是占位——排版完成不等于功能完成。P2 的资料页与 P3 的匹配主环已接通真实接口。
+> 界面先行：四个标签页的版式已按网站移动端排好（首页可报名/改意向、我的匹配、我的资料、用户中心）。
+> P2 的资料页、P3 的匹配主环、P4 的权益四页（优惠券 / 邀请 / VIP / 学历）都已接通真实接口。
+
+### P4 明细
+
+| 项 | 状态 |
+| --- | --- |
+| 用户中心（VIP 真实状态、教育卡、邀请/券入口可点、券数） | ✅ 与 `page-bootstrap/center` 对齐 |
+| 优惠券列表（`/overview` + `/page` 分页、下拉刷新、可用/历史两段） | ✅ |
+| 核销码弹层（二维码 TOTP + 6 位数字、每秒刷新、3s 起指数退避轮询状态） | ✅ 已核销即自动收尾 |
+| 优惠券已读（`/read-state`，列表可见 2 s 后上报，幂等） | ✅ |
+| 邀请（邀请码、6 渠道复制 + 记录 SHARE、微信/二维码分发） | ✅ |
+| VIP 只读（状态/有效期/权益）+ 激活码激活（4 种结果文案） | ✅ 购买跳系统浏览器 `catfk.com/item/ry2djy` |
+| 学历认证（邀请码 + 学校选择、教育邮箱验证码、已认证态） | ✅ 教育邮箱分支未在真机跑（需合作高校域名） |
+| 应用图标（adaptive + 圆形 + 5 档 mipmap，同网页 `icon-512.png`） | ✅ 装机确认 |
 
 ### P3 明细
 

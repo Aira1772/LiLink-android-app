@@ -16,6 +16,12 @@ object Routes {
     const val PROFILE = "profile"
     const val CENTER = "center"
 
+    /** Full-screen pages pushed from the account tab (no tab bar, back arrow in the top bar). */
+    const val COUPONS = "coupons"
+    const val REFERRALS = "referrals"
+    const val VIP = "vip"
+    const val EDUCATION = "education"
+
     /**
      * Login carries the page the user was on when the session died, so a 401 in the middle of a
      * screen does not silently drop them at the root. The argument is optional: plain [LOGIN]

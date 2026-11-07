@@ -48,6 +48,7 @@ import top.lilink.app.ui.components.LiLinkTextButton
 import top.lilink.app.ui.components.LiLinkTextField
 import top.lilink.app.ui.components.LiLinkTopBar
 import top.lilink.app.ui.components.NoticeTone
+import top.lilink.app.ui.components.SchoolPickerDialog
 import top.lilink.app.ui.theme.LiLinkColors
 import top.lilink.app.ui.theme.LiLinkSizes
 import top.lilink.app.ui.theme.LiLinkSpacing
@@ -242,65 +243,4 @@ private fun TermsRow(
             }
         }
     }
-}
-
-@Composable
-private fun SchoolPickerDialog(
-    schools: List<SchoolOption>,
-    onDismiss: () -> Unit,
-    onSelect: (SchoolOption) -> Unit,
-) {
-    var query by remember { mutableStateOf("") }
-    val filtered = remember(query, schools) {
-        if (query.isBlank()) schools else schools.filter { it.name.contains(query.trim()) }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
-        title = { Text("选择学校") },
-        text = {
-            Column {
-                LiLinkTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = "搜索",
-                    placeholder = "输入学校名称",
-                )
-                Spacer(Modifier.height(LiLinkSpacing.Md))
-                if (filtered.isEmpty()) {
-                    Text(
-                        text = if (schools.isEmpty()) "加载中…" else "没有匹配的学校",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = LiLinkColors.InkMuted,
-                    )
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                        items(filtered, key = { it.id }) { school ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelect(school) }
-                                    .padding(vertical = LiLinkSpacing.Md),
-                            ) {
-                                Text(
-                                    text = school.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = LiLinkColors.Ink,
-                                )
-                                if (school.description != null) {
-                                    Text(
-                                        text = school.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = LiLinkColors.InkMuted,
-                                    )
-                                }
-                            }
-                            HorizontalDivider(color = LiLinkColors.Border)
-                        }
-                    }
-                }
-            }
-        },
-    )
 }

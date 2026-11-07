@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The cream canvas the dove sits on, sampled from apps/web/public/icons/icon-512.png. -->
+    <color name="ic_launcher_background">#FAF9F3</color>
+</resources>
