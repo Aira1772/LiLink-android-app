@@ -12,6 +12,64 @@
 
 ---
 
+## `db6c90b` feat(p4): entitlements — coupons with TOTP code, referrals, VIP activation, education
+
+**为什么**：P0–P3 把「注册 → 填资料 → 报名 → 看匹配」跑通了，但整个变现与增长层还是占位：
+用户中心的 VIP 卡写死「未开通」，邀请/券两张卡没有点击，优惠券、VIP、学历三页根本不存在。
+服务端这五个域的接口早已齐备（契约见主仓 `apps/api`），所以 P4 是纯客户端补齐；
+唯一不能照搬网页的是支付——App 内不做内购，购买跳系统浏览器打开云猫小铺。
+
+**改了什么**
+
+- **优惠券**（`data/coupons`、`feature/coupons`、`core/coupon`、`core/qr`）：
+  `GET /me/coupons/overview` 两段列表 + `GET /me/coupons/page`（keyset、20/页）加载更多；
+  列表可见 2 s 后 `POST /me/coupons/read-state`（幂等，失败静默）。
+  核销码弹层走 `GET :id/redeem-secret` 取 TOTP 密钥，本地按 RFC 6238 算 6 位码
+  （60 s / SHA1 / ±1 窗口，`Base32` 严格解码，非法字符直接抛错而不是静默出错码）；
+  二维码载荷 `${WebLinks.BASE}/r/${code}#t=${token}`，用 ZXing 离线渲染。
+  `GET :id/status` 从 3 s 起指数退避（上限 20 s，连败 3 次显示「状态暂时无法更新」），
+  拿到 REDEEMED / EXPIRED / VOID 即切终态；同组券（`redemptionGroupId`）被核销时重载两个分页。
+- **邀请**（`data/referral`、`feature/referrals`）：邀请码与教育认证名额来自 `GET /me/referral`；
+  六个渠道复用共享包的 `CHANNEL_META` 文案，复制成功才 `POST /referral/events` 记 `SHARE`，
+  微信类渠道在复制后拉起 `weixin://`；扫码渠道直接弹二维码。
+- **VIP**（`data/vip`、`feature/vip`）：`GET /me/vip` 只读渲染状态/有效期/权益；
+  激活码在客户端先按服务端同一规则归一（去空白与连字符、大写、必须 24 位）再提交，
+  四种 `activationOutcome` 各配一套结果文案（`ALREADY_REDEEMED` 是 HTTP 200，不是错误）。
+  「购买激活码」用 `openExternal` 打开 `https://catfk.com/item/ry2djy`，App 内不出现支付。
+- **学历**（`data/education`、`feature/education`）：邀请码 + 学校选择、教育邮箱验证码两条路径；
+  `request-code` 后 30 s 冷却，`sentTo` 与当前输入不一致时禁止提交验证码；
+  服务端有两条英文 400（`No valid verification code was found.` 等）在客户端映射成中文。
+  学校选择器从注册页抽成 `ui/components/SchoolPickerDialog.kt` 共用（并补 `containerColor`，
+  否则 AlertDialog 继承 primary 色调出粉底）。
+- **用户中心**（`feature/center`）：新增 `CenterViewModel` 并发拉 VIP 状态、教育状态与券数
+  （失败保留旧值，降级为「状态待刷新」）；VIP 卡、教育卡、邀请/券入口全部可点，
+  昵称兜底与权益文案对齐网页。
+- **图标**：新增 `tools/agent/make-icons.ps1`，从网站 `icon-512.png` 派生 5 档 `mipmap-*`、
+  圆形裁剪与 adaptive 前景（先扫非奶油像素量字形 bbox，再按对角线取景，避免四周留白不均）。
+- **构建**：`settings.gradle.kts` 在两个仓库块最前面加腾讯镜像——本机直连 maven central /
+  dl.google.com 时 TLS 握手失败，而 Gradle 遇传输错误直接中止、不会回退到下一个仓库。
+- **单测** 39 → 51：`CouponTotpTest`（RFC 6238 向量 + 边界秒 + base32 容错）、`CouponFormatTest`、
+  `VipFormatTest`（归一化与四种结果文案）、`ReferralChannelsTest`。
+
+**怎么验证**
+
+- `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug` → 51 例全绿，APK 13.57 MB。
+- Xperia 10 IV（API 34）+ 本地 Postgres 16 / NestJS（`adb reverse tcp:4000`）真机跑通：
+  券列表分段与「查看核销码」弹层，屏幕上的 `ABC234-250775` 与 Python 独立实现同窗口一致；
+  `update "Coupon" set status='REDEEMED'` 后约 30 s 弹层自动切「优惠券已核销。」并移入历史；
+  邀请页 6 渠道弹层与扫码二维码；激活码 →「VIP 开通成功 / 有效期至 2026/12/07 北京时间」；
+  未认证账号用「邀请码 + 选择学校」完成认证；应用信息里显示鸽子图标。
+
+**踩坑**
+
+- PowerShell 里 `[byte] -shl 16` 会按 byte 截断，算出来的 TOTP 是错的——宁可先用 Python 对
+  RFC 6238 向量自检，再回头怀疑设备；另外 RFC 向量用 period=30，优惠券是 60，别混用。
+- `CouponCard` 一度只接了 `onShowCode` 参数却没挂 `clickable`，点卡片毫无反应：
+  所有「看起来能点」的行为都要在真机点一遍，不能只看有没有传 lambda。
+- `api.decode` 返回的 `error.message` 是 `String?`，构造 UI 错误态时要显式兜底。
+
+---
+
 ## `4bec9e1` fix(p3): make the phone-sized layout and the 401-to-home handoff hold up
 
 **为什么**：P2/P3 只在 Xperia 10 IV（411dp 宽、Android 14）上验过。换成手边最老的设备
