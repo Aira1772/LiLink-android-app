@@ -16,7 +16,6 @@
 #>
 [CmdletBinding()]
 param(
-    [switch]$Release,
     [string]$Tag = 'probe',
     [string]$Activity,
     [int]$WaitSeconds = 3,
@@ -37,7 +36,7 @@ $adb = if ($env:ADB) { $env:ADB } else { 'C:\Dev_Env\AndroidSdk\platform-tools\a
 $adbPrefix = @()
 if ($Serial) { $adbPrefix = @('-s', $Serial) }
 
-$appId = if ($Release) { 'top.lilink.app' } else { 'top.lilink.app.debug' }
+$appId = 'top.lilink.app'
 $component = if ($Activity) { $Activity } else { "$appId/top.lilink.app.MainActivity" }
 
 New-Item -ItemType Directory -Force $outDir | Out-Null

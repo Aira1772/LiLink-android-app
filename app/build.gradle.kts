@@ -29,7 +29,8 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            // No applicationIdSuffix: debug and release both install as top.lilink.app, so the
+            // package name on the device is the one users see in the store listing.
             versionNameSuffix = "-debug"
         }
         release {

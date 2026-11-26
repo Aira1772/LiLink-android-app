@@ -59,7 +59,7 @@ switch ($Action) {
         Write-Host 'network on'
     }
     'clear' {
-        & $adb @adbPrefix shell pm clear top.lilink.app.debug
+        & $adb @adbPrefix shell pm clear top.lilink.app
         & $adb @adbPrefix shell pm clear top.lilink.app
         Write-Host 'app data cleared'
     }

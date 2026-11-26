@@ -32,7 +32,7 @@ LiLink（校园里的，认真相遇）的 **Android 原生客户端**：Kotlin 
 | 网络 | OkHttp 4.12.0（手写 `ApiClient`，不引 Retrofit） |
 | 二维码 | ZXing core 3.5.3（离线渲染，编码器随包） |
 | JVM target | 17（`coreLibraryDesugaring` 兜住 minSdk 23 缺的 `java.time`） |
-| applicationId | `top.lilink.app`（debug 加 `.debug` 后缀，可与正式包共存） |
+| applicationId | `top.lilink.app`（debug 与 release 同包名，装的是同一个 App） |
 
 ## 代码结构
 

@@ -7,12 +7,12 @@
 
 - 格式 `type(scope): subject`，type 取 `feat/fix/chore/docs/test`，scope 用阶段号（`p0`/`p1`）或模块名。
 - 每条提交都应能通过 `tools/agent/build.ps1 -Quiet`；涉及界面的还要附上真机 `probe` 结论。
-- 作者身份目前是占位值 `LiLink Dev <dev@lilink.local>`（未配置全局 git identity），
-  需要改成真实身份时用 `git commit --amend --reset-author` 或 `git rebase --exec 'git commit --amend --reset-author --no-edit'`。
+- 作者身份是 `Aira <aira011@proton.me>`：已写进本仓的 `user.name` / `user.email`，历史里的两个占位身份
+  （`LiLink Dev` / `LiLink Android`）也已用 `git filter-branch` 统一改写，提交时间与内容不变。
 
 ---
 
-## `21b5ebc` feat(p4): finish the user center — identity badges and account deletion
+## `21e6833` feat(p4): finish the user center — identity badges and account deletion
 
 **为什么**：对照 Web 的 `user-center.tsx`，App 的用户中心还差两件事：昵称旁的 `MemberIdentity` 徽章，
 以及头像菜单里的「注销账号」。缺了它们，P4 的「用户中心」只是能看不能管。
@@ -40,7 +40,7 @@
 
 ---
 
-## `db6c90b` feat(p4): entitlements — coupons with TOTP code, referrals, VIP activation, education
+## `c10178a` feat(p4): entitlements — coupons with TOTP code, referrals, VIP activation, education
 
 **为什么**：P0–P3 把「注册 → 填资料 → 报名 → 看匹配」跑通了，但整个变现与增长层还是占位：
 用户中心的 VIP 卡写死「未开通」，邀请/券两张卡没有点击，优惠券、VIP、学历三页根本不存在。
@@ -98,7 +98,7 @@
 
 ---
 
-## `4bec9e1` fix(p3): make the phone-sized layout and the 401-to-home handoff hold up
+## `f09523d` fix(p3): make the phone-sized layout and the 401-to-home handoff hold up
 
 **为什么**：P2/P3 只在 Xperia 10 IV（411dp 宽、Android 14）上验过。换成手边最老的设备
 Alps `AI_player`（Android 7.1.2 / API 25、480×1120 @240dpi，即 **320dp 宽**）后，三个问题立刻显形，
@@ -131,7 +131,7 @@ Alps `AI_player`（Android 7.1.2 / API 25、480×1120 @240dpi，即 **320dp 宽*
 - 举报弹窗里输入补充说明后按键盘 ✓ → `Report(reason=骚扰, details="hello there", status=OPEN)`
   落库、页面转受限卡（验证后已删 Report/Block/快照复原夹具）；
 - 复制联系方式 → 到资料页粘贴，昵称得到 `wx_test2`，确认 `LocalClipboardManager` 在 API 25 正常。
-## `74de67c` feat(p3): render the reveal, the history and the report flow
+## `2e66386` feat(p3): render the reveal, the history and the report flow
 
 **为什么**：P1 的「我的匹配」只是占位——`HomeDtos` 里 `latestMatch` 只有 `id/score/introducedAt`，
 没有 `participants`，所以那一页只能写「这封信会在 P3 阶段打开」；历史也只有「已匹配 / 未匹配」两个字。
@@ -169,7 +169,7 @@ P3 要把服务端已经算好的东西原样呈现：对方是谁、四个事�
 系统剪贴板收到 `wx_test2`；展开历史行显示对方资料与联系方式；举报「骚扰」→ `Report` 落库、
 `UserCycleDashboardSnapshot` 转 `LIMITED/REPORTED`、来信变「上一轮匹配已受限」、历史行标「展示受限」。
 首页同时显示「结果已公布（受限）」横幅与「你已报名本轮匹配 · 距公布 04 天 07 时」。
-## `38f837c` feat(p2): build the profile editor on the account endpoints
+## `0f83c0b` feat(p2): build the profile editor on the account endpoints
 
 **为什么**：P1 的资料页是只读排版——六个字段全写「待完善」、末尾一句「资料编辑与问卷将在 P2 阶段开放」。
 而报名的前置条件就是这个资料：没有它，首页的「报名」永远停在「先完善资料」。P2 要把这一页接到
@@ -232,7 +232,7 @@ SQL 插一条 `VipActivation` 后同一位置变成「已开通 VIP，以下条�
 将来新增标签页又会漏。
 
 ---
-## `edc9782` fix(auth): lift the form above the keyboard on Android 7
+## `fb540bd` fix(auth): lift the form above the keyboard on Android 7
 
 **为什么**：在 AI_player（Android 7.1.2 / API 25）上点注册页最下面的「确认密码」，键盘直接盖住这个字段
 （字段 bounds `[30,837][450,921]`，键盘顶边约 707），页面也不会自己滚——输入时看不见自己输的字。
@@ -257,7 +257,7 @@ WindowInsets API；7.x 用最朴素的可见区域测量，30+ 一行不写。�
 导航栏高度，是为了容错不同 ROM 的导航栏与状态栏尺寸。
 
 ---
-## `5558b6f` fix(auth): keep the auth pages clear of the navigation bar
+## `d1a2673` fix(auth): keep the auth pages clear of the navigation bar
 
 **为什么**：在 AI_player（Android 7.1.2 / 480×1120 / 密度 240 / 三键导航）上复测登录栈的滑动过渡，顺手发现
 一个与动效无关、但更严重的老缺陷：注册页滚到底后最后一行的「已有账号？返回登录」压在导航栏底下
@@ -281,7 +281,7 @@ WindowInsets API；7.x 用最朴素的可见区域测量，30+ 一行不写。�
 变成与既有排版打架的新问题。
 
 ---
-## `c688092` fix(auth): slow the push down and speed the pop up
+## `99176d0` fix(auth): slow the push down and speed the pop up
 
 **为什么**：进下一级页面偏赶、返回却要等，两个方向的手感不对称。之前进和出共用 `IncomingMillis` /
 `OutgoingMillis` 两个常量，只动一个方向必然连带改另一个——所以先把常量拆开，再分别调。
@@ -303,7 +303,7 @@ WindowInsets API；7.x 用最朴素的可见区域测量，30+ 一行不写。�
 「快点让开」的意图；下页回位仍用减速曲线，因为它承载内容、需要落稳。两个方向的时长不再互锁，后续单点微调只改一个常量。
 
 ---
-## `098dc63` fix(auth): let the incoming page start fast and settle
+## `a7741ed` fix(auth): let the incoming page start fast and settle
 
 **为什么**：匀速在整屏宽的推进里显得机械——开头没有加速、落位没有收势，像把一页「平移」到位置上。
 抽屉那条 `CubicBezierEasing(0.05, 0.7, 0.1, 1)` 又太陡（首帧就走掉大半），看着像闪一下。
@@ -326,7 +326,7 @@ WindowInsets API；7.x 用最朴素的可见区域测量，30+ 一行不写。�
 语义不同，仍分开命名。
 
 ---
-## `13bbd35` fix(auth): keep the incoming page at a constant speed
+## `7193eec` fix(auth): keep the incoming page at a constant speed
 
 **为什么**：上一版新页面用 `CubicBezierEasing(0.05, 0.7, 0.1, 1)`，起步就把大部分位移走完——
 实测点「注册」后第一帧新页已经压过来一半，看着像「闪一下就到」，不像被推上来。要求是慢一点、且匀速。
@@ -346,7 +346,7 @@ WindowInsets API；7.x 用最朴素的可见区域测量，30+ 一行不写。�
 匀速也不加缓入缓出：需求明确要匀速，且匀速在长距离（整屏宽）滑动里反而更稳。
 
 ---
-## `2998e19` feat(auth): slide the login stack instead of fading
+## `a479d52` feat(auth): slide the login stack instead of fading
 
 **为什么**：登录 → 注册 / 忘记密码走的是 Navigation 默认的淡入淡出，点「注册」时上一页像被擦掉，
 看不出「新的一页压上来了」。按需求改成左右滑动、且有速度差：旧页慢速左移一小段，新页快速从右侧
@@ -374,7 +374,7 @@ WindowInsets API；7.x 用最朴素的可见区域测量，30+ 一行不写。�
 
 ---
 
-## `4fc36dc` feat(p1): cover the release window, login throttle, skeleton and snackbar
+## `14d17c0` feat(p1): cover the release window, login throttle, skeleton and snackbar
 
 **为什么**：P1 方案里还有三处异常态没落地——503 发布窗口、登录 429、首绘占位。前两个是「服务端已经在
 拒绝，界面却要么只弹一行红字、要么什么都没有」；第三个是首装没有快照时只能看转圈。真机取证还暴露出一个
@@ -412,7 +412,7 @@ WindowInsets API；7.x 用最朴素的可见区域测量，30+ 一行不写。�
 
 ---
 
-## `032c4d5` feat(p1): close the drawer at a constant fast speed
+## `04c4ffa` feat(p1): close the drawer at a constant fast speed
 
 **为什么**：`fc8c413` 给关闭配的是加速曲线 `CubicBezierEasing(0.3, 0, 0.8, 0.15)` + 220ms，
 起步一段几乎没有位移，手感上像抽屉「犹豫了一下」才走；用户要求关闭改成匀速、更快。
@@ -432,7 +432,7 @@ WindowInsets API；7.x 用最朴素的可见区域测量，30+ 一行不写。�
 
 ---
 
-## `d34f5d1` feat(p1): three tighter drawer rows, user center behind the avatar
+## `27578cf` feat(p1): three tighter drawer rows, user center behind the avatar
 
 **为什么**：抽屉原本四行 64dp，把「设置向」的用户中心也塞进匹配主环的标签里，视觉上像一张万能菜单；
 用户要求窄栏只放主环三项，账户入口挪回右上角头像。
@@ -456,7 +456,7 @@ WindowInsets API；7.x 用最朴素的可见区域测量，30+ 一行不写。�
 
 ---
 
-## `fc8c413` feat(p1): slide the drawer its full width and fade the scrim
+## `73cf5c8` feat(p1): slide the drawer its full width and fade the scrim
 
 **为什么**：抽屉只位移面板宽度的 1/4（`slideInHorizontally { -it / 4 }`），起点就已经在屏内，
 动起来像「弹出」而不是「滑出」；遮罩用 `if (drawerOpen)` 瞬时出现/消失，和面板节拍完全脱节。
@@ -475,7 +475,7 @@ WindowInsets API；7.x 用最朴素的可见区域测量，30+ 一行不写。�
 
 ---
 
-## `0fae2d1` fix(p1): keep the dashboard view model alive across navigation
+## `a56310c` fix(p1): keep the dashboard view model alive across navigation
 
 **为什么**：`HomeViewModel` 只在 `startRoute` 是 dashboard 路由时才创建。但 `startRoute` 是**一次性**的值——
 冷启动落登录页后，`startRoute` 永远是 `LOGIN`；登录成功导航到 `HOME` 时，`HOME` 目的 lambda 里
@@ -493,7 +493,7 @@ logcat events 缓冲 `am_crash` 计 0；随后完成抽屉全流程（见下条�
 
 ---
 
-## `bddfd45` feat(p1): replace the bottom tab bar with a slide-in drawer
+## `95ddc76` feat(p1): replace the bottom tab bar with a slide-in drawer
 
 **为什么**：把底部四格标签栏换成点左上角「LiLink」从左侧滑出的折叠栏——用户要求的版式，
 四个标签（首页 / 我的匹配 / 我的资料 / 用户中心）在栏里上下排四行。
@@ -516,7 +516,7 @@ logcat events 缓冲 `am_crash` 计 0；随后完成抽屉全流程（见下条�
 
 ---
 
-## `26fb505` feat(p1): lay the app out like the web mobile shell
+## `3c5ee84` feat(p1): lay the app out like the web mobile shell
 
 **为什么**：P1 的首页只是一个卡片，而网站移动端早就有页头、四个标签和完整的首页信息顺序。
 两个客户端读同一份服务端数据，排版却完全不同，用户从浏览器换到 App 会重新学习一遍；
@@ -581,7 +581,7 @@ API 34 默认 `window=+15m0s0ms`、`appops` 授予后 `window=0 exactAllowReason
 
 ---
 
-## `97b78ad` feat(dev): run against a local API stack, not only production
+## `d46bbc1` feat(dev): run against a local API stack, not only production
 
 **为什么**：对着线上接口调试有三处硬伤——不能造数据、改完库不能重置、注册验证码要真收邮件。
 本机又没有 Docker 也没有管理员权限，所以要一条「用户态起 Postgres + Node」的路径。
@@ -603,7 +603,7 @@ API 34 默认 `window=+15m0s0ms`、`appops` 授予后 `window=0 exactAllowReason
 
 ---
 
-## `626d198` feat(p1): design system, cookie session, and the three auth screens
+## `d9b45f4` feat(p1): design system, cookie session, and the three auth screens
 
 **为什么**：P1 要交付「能登录、登录后停在一个真实页面」。这一步同时把后续所有页面都要用的
 设计令牌、网络层、会话持久化一次性定下来，避免 P2 到处改样式。
@@ -625,7 +625,7 @@ API 34 默认 `window=+15m0s0ms`、`appops` 授予后 `window=0 exactAllowReason
 
 ---
 
-## `0f2a670` fix(p0): reach api.lilink.top from API 23-25 and script per-device smoke runs
+## `53f8b5f` fix(p0): reach api.lilink.top from API 23-25 and script per-device smoke runs
 
 **为什么**：Android 7.1.2 真机上第一次点「检查后端连通性」就失败了：
 
@@ -650,7 +650,7 @@ SSLHandshakeException: Unacceptable certificate: CN=YE2, O=Let
 
 ---
 
-## `58632d5` feat(p0): Compose skeleton + verified CLI toolchain on Xperia 10 IV
+## `40bffbc` feat(p0): Compose skeleton + verified CLI toolchain on Xperia 10 IV
 
 **为什么**：没有 Android Studio，先用命令行证明「这台机器能编译、能装、能起」，
 再谈业务代码；否则后面每个问题都会混着工具链问题一起排查。
@@ -669,7 +669,7 @@ SSLHandshakeException: Unacceptable certificate: CN=YE2, O=Let
 
 ---
 
-## `09f6326` chore: scaffold LiLink-android (docs + agent tooling placeholders)
+## `e871b2d` chore: scaffold LiLink-android (docs + agent tooling placeholders)
 
 **为什么**：先把仓库形态定下来——什么进版本库、什么不进、换行怎么处理、文档放哪。
 

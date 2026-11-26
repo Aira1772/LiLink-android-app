@@ -35,15 +35,14 @@ param(
     [string]$Tag = 'flow',
     [string[]]$Steps = @(),
     [int]$WaitSeconds = 2,
-    [int]$ExpectTimeoutSeconds = 10,
-    [switch]$Release
+    [int]$ExpectTimeoutSeconds = 10
 )
 
 $ErrorActionPreference = 'Continue'
 
 $outDir = Join-Path $PSScriptRoot 'out'
 $adb = if ($env:ADB) { $env:ADB } else { 'C:\Dev_Env\AndroidSdk\platform-tools\adb.exe' }
-$appId = if ($Release) { 'top.lilink.app' } else { 'top.lilink.app.debug' }
+$appId = 'top.lilink.app'
 $component = "$appId/top.lilink.app.MainActivity"
 
 New-Item -ItemType Directory -Force $outDir | Out-Null
