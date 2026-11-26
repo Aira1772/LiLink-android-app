@@ -147,6 +147,8 @@ class ProfileViewModel(
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
 
     private var started = false
+    private var sessionGeneration = session.state.value.generation
+    private var loadJob: Job? = null
     private var saveJob: Job? = null
     private var contactJob: Job? = null
     private var editSequence = 0
@@ -154,13 +156,16 @@ class ProfileViewModel(
 
     init {
         viewModelScope.launch {
-            session.user.collect { user ->
-                _state.update { it.copy(user = user) }
-                if (user == null) {
+            session.state.collect { current ->
+                if (sessionGeneration != current.generation) {
+                    sessionGeneration = current.generation
                     started = false
+                    loadJob?.cancel()
                     saveJob?.cancel()
                     contactJob?.cancel()
-                    _state.value = ProfileUiState(user = null, loading = true)
+                    _state.value = ProfileUiState(user = current.user)
+                } else {
+                    _state.update { it.copy(user = current.user) }
                 }
             }
         }
@@ -169,14 +174,14 @@ class ProfileViewModel(
     /** First composition of the tab. A second call is a no-op so switching tabs never refetches. */
     fun load() {
         if (started) return
-        started = true
-        viewModelScope.launch { doLoad() }
+        reload()
     }
 
     /** Explicit reload (version rotation, retry button). */
     fun reload() {
         started = true
-        viewModelScope.launch { doLoad() }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { doLoad() }
     }
 
     private suspend fun doLoad() {

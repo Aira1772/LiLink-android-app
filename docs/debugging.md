@@ -145,9 +145,9 @@ values ('match_p3_demo', 'cycle_p3_revealed', 86.5, now() - interval '2 hours', 
 # 闹钟挂上了没有：window=0 表示精确闹钟，window=+15m0s0ms 表示降级窗口
 adb -s HQ625X4B01 shell "dumpsys alarm | grep -i -A4 lilink"
 # API 34 默认不给精确闹钟权限，想验证精确分支就先手动授予（等价于用户在设置里打开）
-adb -s HQ625X4B01 shell "cmd appops set top.lilink.app.debug SCHEDULE_EXACT_ALARM allow"
+adb -s HQ625X4B01 shell "cmd appops set top.lilink.app SCHEDULE_EXACT_ALARM allow"
 # 手动投递一次（receiver 是 exported=false，普通 shell 广播会被丢掉，必须 su）
-adb -s HQ625X4B01 shell "su -c 'am broadcast -a top.lilink.app.action.REVEAL_REMINDER -n top.lilink.app.debug/top.lilink.app.core.reminder.RevealAlarmReceiver --es extra_cycle_id <cycleId>'"
+adb -s HQ625X4B01 shell "su -c 'am broadcast -a top.lilink.app.action.REVEAL_REMINDER -n top.lilink.app/top.lilink.app.core.reminder.RevealAlarmReceiver --es extra_cycle_id <cycleId>'"
 adb -s HQ625X4B01 logcat -d -v time LiLink.Reminder:D *:S
 ```
 
@@ -211,3 +211,29 @@ adb -s HQ625X4B01 logcat -d -v time AndroidRuntime:E LiLink:* *:S
 ```
 
 业务侧只用 `Log.d("LiLink.Api", "$method $path → $code")`，**不打印 body / header / cookie / 联系方式**。
+
+## 7. 字体：Maple Mono 的中文字距
+
+`app/src/main/res/font/maple_mono_cn_regular.ttf` 不是原版 Maple Mono NL CN。上游把全角字形
+（汉字 / 假名 / 全角标点）的步进设成 **1.2em**，也就是「两格拉丁 = 一格中文」——写代码时对齐，
+放到正文里每个汉字就比系统中文字宽 20%，整屏看起来「字距偏大」。
+
+`tools/agent/tighten-cjk-font.py` 把这些字形改成 **1em**，并按墨迹重新居中（全角标点保持原来的
+相对位置），于是中文节奏与 Classic 一致，拉丁和数字仍是 0.6em，邮箱、英文、数字串不受影响。
+工作区里这份 `.ttf` 已经是改过 1em 的版本；脚本是幂等的——对已经改过的字体再跑一次没有可改的字形，
+它不会把 1em 变成 0.8em，想换数值必须从上游原版重新开始。
+
+要调松紧（1em 太紧、想留一点气口时），先把原版字体换回来——`tools/agent/out/` 里的
+`maple_mono_cn_original.ttf` 是本机留下的 1.2em 原版（gitignore 目录，不进仓库），没有就重新下载
+Maple Mono NL CN Regular：
+
+```powershell
+python -m pip install fonttools
+Copy-Item tools/agent/out/maple_mono_cn_original.ttf app/src/main/res/font/maple_mono_cn_regular.ttf -Force
+python tools/agent/tighten-cjk-font.py app/src/main/res/font/maple_mono_cn_regular.ttf 1080
+.\tools\agent\build.ps1
+```
+
+1000 = 1em（默认，与 Classic 同宽），1200 = 原版。改完记得重新装机看一眼——
+`.\tools\agent\probe.ps1 -Serial HQ625X4B01 -Tag font` 能顺手留一张截图。字体是 OFL 1.1，
+允许修改后再分发。

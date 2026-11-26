@@ -43,7 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -82,7 +81,7 @@ fun ProfileCard(
 fun GroupTitle(text: String, hint: String? = null) {
     Text(
         text = text,
-        fontFamily = FontFamily.Serif,
+        fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
         fontSize = 17.sp,
         fontWeight = FontWeight.Medium,
         color = LiLinkColors.Ink,
@@ -256,7 +255,7 @@ fun PickerDialog(
         title = {
             Text(
                 text = title,
-                fontFamily = FontFamily.Serif,
+                fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                 fontSize = 19.sp,
                 color = LiLinkColors.Ink,
             )

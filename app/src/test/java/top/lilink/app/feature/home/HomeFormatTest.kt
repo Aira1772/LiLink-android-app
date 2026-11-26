@@ -1,6 +1,7 @@
 package top.lilink.app.feature.home
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import top.lilink.app.data.auth.AuthUser
 import java.time.Instant
@@ -30,6 +31,16 @@ class HomeFormatTest {
     @Test
     fun `passed reveal says so`() {
         assertEquals("已到揭晓时间", countdownLabel(now - 1L, now))
+    }
+
+    @Test
+    fun `reveal refresh waits for its time and retries through the next server tick`() {
+        val revealAt = now + 30_000L
+
+        assertEquals(30_000L, revealRefreshDelayMillis(revealAt, now))
+        assertEquals(0L, revealRefreshDelayMillis(revealAt, revealAt))
+        assertEquals(0L, revealRefreshDelayMillis(revealAt, revealAt + 5 * 60_000L))
+        assertNull(revealRefreshDelayMillis(revealAt, revealAt + 6 * 60_000L + 1L))
     }
 
     @Test

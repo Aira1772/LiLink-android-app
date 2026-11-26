@@ -1,7 +1,9 @@
 package top.lilink.app.core.net
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.Json
@@ -36,11 +38,12 @@ class ApiClient(
     private val baseUrl: String,
     private val client: OkHttpClient,
     private val json: Json,
+    private val sessionGeneration: () -> Long,
     /**
      * Called once per 401 on an endpoint that needs a session. Credential endpoints are excluded:
      * a 401 from `/auth/login` means "wrong password", not "your session died".
      */
-    private val onUnauthorized: () -> Unit = {},
+    private val onUnauthorized: (Long) -> Unit,
     /**
      * Called on any 503. The release gate answers every endpoint with 503 + `Retry-After` while an
      * upgrade is running, so this is the one status that must be handled above the screen layer:
@@ -56,8 +59,13 @@ class ApiClient(
 
     suspend fun delete(path: String, bodyJson: String? = null): String = execute("DELETE", path, bodyJson)
 
-    private suspend fun execute(method: String, path: String, bodyJson: String?): String =
-        withContext(Dispatchers.IO) {
+    private suspend fun execute(method: String, path: String, bodyJson: String?): String {
+        val generation = sessionGeneration()
+        val sessionEndpoint = path.startsWith("/me/") || path == "/me"
+        return withContext(Dispatchers.IO) {
+            if (sessionEndpoint && generation != sessionGeneration()) {
+                throw CancellationException("Request session changed")
+            }
             val request = Request.Builder()
                 .url(baseUrl.trimEnd('/') + path)
                 .header("Accept", "application/json")
@@ -84,6 +92,10 @@ class ApiClient(
             }
 
             response.use { res ->
+                ensureActive()
+                if (sessionEndpoint && generation != sessionGeneration()) {
+                    throw CancellationException("Request session changed")
+                }
                 val text = res.body?.string().orEmpty()
                 if (BuildConfig.DEBUG) {
                     // Never log bodies or headers: they carry the session cookie and contact data.
@@ -92,8 +104,8 @@ class ApiClient(
                 if (!res.isSuccessful) {
                     // `/me/account` answers 401 for a wrong password, which is a form error, not a
                     // dead session: the user stays signed in and sees the message in the dialog.
-                    if (res.code == 401 && path.startsWith("/me") && !path.startsWith("/me/account")) {
-                        onUnauthorized()
+                    if (res.code == 401 && sessionEndpoint && path != "/me/account") {
+                        onUnauthorized(generation)
                     }
                     val retryAfter = res.header("Retry-After")?.toIntOrNull()
                     if (res.code == 503) onMaintenance(retryAfter)
@@ -106,6 +118,7 @@ class ApiClient(
                 text
             }
         }
+    }
 
     fun <T> decode(text: String, deserializer: DeserializationStrategy<T>): T =
         try {

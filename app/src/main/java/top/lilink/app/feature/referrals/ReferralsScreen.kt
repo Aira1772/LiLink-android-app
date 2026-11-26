@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +46,7 @@ import top.lilink.app.ui.theme.LiLinkColors
 import top.lilink.app.ui.theme.LiLinkRadius
 import top.lilink.app.ui.theme.LiLinkSizes
 import top.lilink.app.ui.theme.LiLinkSpacing
+import top.lilink.app.ui.theme.LocalAppFont
 
 /**
  * Focused page mirroring `/dashboard/referrals`: one code, six channel links, and the education
@@ -176,7 +176,7 @@ private fun CodeCard(code: String?, copied: Boolean, onCopy: () -> Unit) {
         Text(
             text = code ?: "尚未生成",
             style = MaterialTheme.typography.headlineMedium.copy(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = LocalAppFont.current.codeFamily,
                 letterSpacing = 4.sp,
             ),
             color = if (code == null) LiLinkColors.InkMuted else LiLinkColors.Ink,

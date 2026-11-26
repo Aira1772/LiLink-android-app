@@ -2,11 +2,19 @@ package top.lilink.app.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import top.lilink.app.core.net.ApiException
 import top.lilink.app.core.net.NetworkException
 import top.lilink.app.core.net.inlineMessage
@@ -18,11 +26,11 @@ import top.lilink.app.data.home.HomeHistory
 import top.lilink.app.data.home.HomeLastRound
 import top.lilink.app.data.home.HomePayload
 import top.lilink.app.data.home.HomeRepository
-import top.lilink.app.data.home.HomeSnapshot
 import top.lilink.app.data.home.MatchDetail
 
 data class HomeUiState(
     val user: AuthUser? = null,
+    val sessionGeneration: Long = -1,
     val cycle: HomeCycle? = null,
     val availableCoupons: Int = 0,
     val unreadCoupons: Int = 0,
@@ -89,62 +97,98 @@ class HomeViewModel(
     private val repository: HomeRepository,
     private val reminders: RevealReminderScheduler,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(HomeUiState(user = session.user.value))
+    private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
-    private var started = false
+    private var sessionJob: Job? = null
+    private var refreshJob: Job? = null
+    private var requests = Mutex()
 
     init {
-        // The shell builds this model before anyone signs in, so the first refresh already happens
-        // without a cookie and comes back 401. Without this collector the home stays on that empty
-        // error frame (and `started` keeps it there) until the process is restarted.
         viewModelScope.launch {
-            session.user.collect { user ->
-                val signedIn = user != null && _state.value.user == null
-                _state.update { it.copy(user = user) }
-                if (signedIn) {
-                    started = false
-                    start()
+            session.state.collect { current ->
+                if (_state.value.sessionGeneration == current.generation) {
+                    _state.update { it.copy(user = current.user) }
+                    return@collect
+                }
+                sessionJob?.cancel()
+                sessionJob = null
+                refreshJob = null
+                requests = Mutex()
+                _state.value = HomeUiState(
+                    user = current.user,
+                    sessionGeneration = current.generation,
+                    loading = current.active,
+                )
+                if (current.active) {
+                    sessionJob = SupervisorJob(viewModelScope.coroutineContext[Job])
+                    requestRefresh(loadCache = true)
                 }
             }
         }
-        viewModelScope.launch {
-            val cached = repository.cached()
-            if (cached != null) {
-                apply(cached)
-                _state.update { it.copy(loading = false, refreshing = true) }
-            }
-            start()
+    }
+
+    private fun launchForSession(action: suspend (Long) -> Unit): Job? {
+        val generation = _state.value.sessionGeneration
+        if (!session.state.value.owns(generation)) return null
+        val parent = sessionJob?.takeIf { it.isActive } ?: return null
+        val currentRequests = requests
+        return viewModelScope.launch(parent) {
+            currentRequests.withLock { action(generation) }
         }
     }
 
-    /**
-     * Loads once per process. The shell keeps one instance for all four tabs, so switching tabs must
-     * not re-hit the network; [refresh] is the explicit way to re-read.
-     */
-    private suspend fun start() {
-        if (started) return
-        started = true
-        doRefresh()
+    fun refresh() = requestRefresh(loadCache = false)
+
+    /** Called while the activity is resumed. Publishing can take until the next server job tick. */
+    internal suspend fun refreshAtReveal() {
+        state.map { it.cycle?.let { cycle -> cycle.id to cycle.revealAt } }
+            .distinctUntilChanged()
+            .collectLatest { cycle ->
+                val revealAt = cycle?.second ?: return@collectLatest
+                while (true) {
+                    val wait = revealRefreshDelayMillis(revealAt, System.currentTimeMillis()) ?: break
+                    if (wait > 0L) {
+                        delay(wait)
+                    } else {
+                        refresh()
+                        delay(30_000L)
+                    }
+                }
+            }
     }
 
-    fun refresh() {
-        viewModelScope.launch { doRefresh() }
+    private fun requestRefresh(loadCache: Boolean) {
+        if (refreshJob?.isActive == true) return
+        refreshJob = launchForSession { generation ->
+            if (loadCache) {
+                repository.cached(generation)?.let { snapshot ->
+                    session.withSession(generation) {
+                        applyPayload(HomePayload(snapshot))
+                        _state.update { it.copy(loading = false) }
+                    }
+                }
+            }
+            doRefresh(generation)
+        }
     }
 
-    private suspend fun doRefresh() {
-        _state.update { it.copy(refreshing = true) }
+    private suspend fun doRefresh(generation: Long) {
+        updateSession(generation) { it.copy(refreshing = true) }
         try {
-            applyPayload(repository.refreshHome())
-            _state.update { it.copy(loading = false, refreshing = false, stale = false, error = null) }
+            val payload = repository.refreshHome(generation)
+            session.withSession(generation) {
+                applyPayload(payload)
+                _state.update { it.copy(loading = false, refreshing = false, stale = false, error = null) }
+            }
         } catch (error: ApiException) {
             // A 401 is handled globally: the navigation host leaves for login, so painting a
             // banner behind that transition would only flash.
             val message = if (error.status == 401) null else error.inlineMessage()
-            _state.update {
+            updateSession(generation) {
                 it.copy(loading = false, refreshing = false, stale = it.hasContent, error = message)
             }
         } catch (error: NetworkException) {
-            _state.update {
+            updateSession(generation) {
                 it.copy(loading = false, refreshing = false, stale = it.hasContent, error = error.message)
             }
         }
@@ -152,42 +196,37 @@ class HomeViewModel(
 
     /** Tapped after the notification permission dialog (or when no dialog is needed). */
     fun armReminder() {
-        val cycle = _state.value.cycle?.takeIf { it.optedIn } ?: return
-        val armed = reminders.sync(cycle.id, cycle.revealAt)
-        _state.update { it.copy(reminderAt = armed) }
-    }
-
-    /** Opt in for the open cycle with [intent] (`FRIEND` / `DATE` / `BOTH`). */
-    fun join(intent: String) {
-        if (_state.value.joining) return
-        viewModelScope.launch {
-            _state.update { it.copy(joining = true, joinError = null) }
-            try {
-                applyPayload(repository.joinCycle(intent))
-                _state.update {
-                    it.copy(joining = false, joinError = null, message = "已报名本周匹配，截止前可以随时撤回。")
-                }
-            } catch (error: ApiException) {
-                val message = if (error.status == 401) null else error.inlineMessage()?.let(::joinMessage)
-                _state.update { it.copy(joining = false, joinError = message) }
-            } catch (error: NetworkException) {
-                _state.update { it.copy(joining = false, joinError = error.message) }
-            }
+        val current = _state.value
+        val cycle = current.cycle?.takeIf { it.optedIn } ?: return
+        session.withSession(current.sessionGeneration) {
+            val armed = reminders.sync(cycle.id, cycle.revealAt)
+            _state.update { it.copy(reminderAt = armed) }
         }
     }
 
-    fun leaveCycle() {
+    /** Opt in for the open cycle with [intent] (`FRIEND` / `DATE` / `BOTH`). */
+    fun join(intent: String) =
+        updateParticipation("已报名本周匹配，截止前可以随时撤回。") { generation ->
+            repository.joinCycle(generation, intent)
+        }
+
+    fun leaveCycle() = updateParticipation("已撤回本周报名。", repository::leaveCycle)
+
+    private fun updateParticipation(message: String, submit: suspend (Long) -> HomePayload) {
         if (_state.value.joining) return
-        viewModelScope.launch {
-            _state.update { it.copy(joining = true, joinError = null) }
+        _state.update { it.copy(joining = true, joinError = null) }
+        launchForSession { generation ->
             try {
-                applyPayload(repository.leaveCycle())
-                _state.update { it.copy(joining = false, message = "已撤回本周报名。") }
+                val payload = submit(generation)
+                session.withSession(generation) {
+                    applyPayload(payload)
+                    _state.update { it.copy(joining = false, message = message) }
+                }
             } catch (error: ApiException) {
-                val message = if (error.status == 401) null else error.inlineMessage()?.let(::joinMessage)
-                _state.update { it.copy(joining = false, joinError = message) }
+                val detail = if (error.status == 401) null else error.inlineMessage()?.let(::joinMessage)
+                updateSession(generation) { it.copy(joining = false, joinError = detail) }
             } catch (error: NetworkException) {
-                _state.update { it.copy(joining = false, joinError = error.message) }
+                updateSession(generation) { it.copy(joining = false, joinError = error.message) }
             }
         }
     }
@@ -202,16 +241,15 @@ class HomeViewModel(
      */
     fun submitReport(matchId: String, reason: String, details: String?) {
         if (_state.value.reporting) return
-        viewModelScope.launch {
-            _state.update { it.copy(reporting = true, reportError = null) }
+        _state.update { it.copy(reporting = true, reportError = null) }
+        launchForSession { generation ->
             try {
-                applyPayload(repository.reportMatch(matchId, reason, details))
-                _state.update {
-                    it.copy(
-                        reporting = false,
-                        reportError = null,
-                        message = "已收到举报，我们会尽快处理。",
-                    )
+                val payload = repository.reportMatch(generation, matchId, reason, details)
+                session.withSession(generation) {
+                    applyPayload(payload)
+                    _state.update {
+                        it.copy(reporting = false, reportError = null, message = "已收到举报，我们会尽快处理。")
+                    }
                 }
             } catch (error: ApiException) {
                 val message = if (error.status == 401) {
@@ -219,9 +257,9 @@ class HomeViewModel(
                 } else {
                     error.inlineMessage()?.let(::reportMessage)
                 }
-                _state.update { it.copy(reporting = false, reportError = message) }
+                updateSession(generation) { it.copy(reporting = false, reportError = message) }
             } catch (error: NetworkException) {
-                _state.update { it.copy(reporting = false, reportError = error.message) }
+                updateSession(generation) { it.copy(reporting = false, reportError = error.message) }
             }
         }
     }
@@ -237,8 +275,7 @@ class HomeViewModel(
 
     fun logout(onLoggedOut: () -> Unit) {
         viewModelScope.launch {
-            session.logout()
-            onLoggedOut()
+            if (session.logout()) onLoggedOut()
         }
     }
 
@@ -253,19 +290,12 @@ class HomeViewModel(
     private fun reportMessage(raw: String): String =
         if (raw.any { it in '\u4e00'..'\u9fff' }) raw else "举报未提交成功，请稍后再试。"
 
-    private fun applyPayload(payload: HomePayload) {
-        apply(payload.snapshot)
-        _state.update {
-            it.copy(
-                match = payload.match,
-                matchVisibility = payload.matchVisibility,
-                matchLimitedReason = payload.matchLimitedReason,
-                historyMatches = payload.historyMatches,
-            )
-        }
+    private fun updateSession(generation: Long, transform: (HomeUiState) -> HomeUiState) {
+        session.withSession(generation) { _state.update(transform) }
     }
 
-    private fun apply(snapshot: HomeSnapshot) {
+    private fun applyPayload(payload: HomePayload) {
+        val snapshot = payload.snapshot
         val reminderCycle = snapshot.cycle?.takeIf { it.optedIn }
         // The scheduler owns the truth here: it knows whether an alarm could actually be armed.
         val armed = reminders.sync(reminderCycle?.id, reminderCycle?.revealAt ?: 0L)
@@ -276,6 +306,10 @@ class HomeViewModel(
                 availableCoupons = snapshot.availableCoupons,
                 unreadCoupons = snapshot.unreadCoupons,
                 matchPublished = snapshot.matchPublished,
+                match = payload.match,
+                matchVisibility = payload.matchVisibility,
+                matchLimitedReason = payload.matchLimitedReason,
+                historyMatches = payload.historyMatches,
                 syncedAt = snapshot.syncedAt,
                 reminderAt = armed,
                 questionnaireDoneAt = snapshot.questionnaireDoneAt,
@@ -286,3 +320,6 @@ class HomeViewModel(
         }
     }
 }
+
+internal fun revealRefreshDelayMillis(revealAt: Long, now: Long): Long? =
+    if (now - revealAt > 6 * 60_000L) null else (revealAt - now).coerceAtLeast(0L)

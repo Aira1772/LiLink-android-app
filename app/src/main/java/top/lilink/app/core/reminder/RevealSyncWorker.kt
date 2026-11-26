@@ -27,22 +27,23 @@ class RevealSyncWorker(appContext: Context, params: WorkerParameters) :
         Log.d(TAG, "worker started")
         val container = (applicationContext as? LiLinkApplication)?.container
             ?: return Result.success()
-        if (!container.session.hasStoredSession()) {
+        val session = container.session.state.value
+        if (!session.active || !container.session.hasStoredSession()) {
             Log.d(TAG, "worker skipped: no session")
             return Result.success()
         }
 
         return try {
-            val cycle = container.homeRepository.refreshCycle()
+            val cycle = container.homeRepository.refreshCycle(session.generation)
             val reminderCycle = cycle?.takeIf { it.optedIn }
             Log.d(TAG, "worker synced cycle=${cycle?.id ?: "none"} optedIn=${reminderCycle != null}")
-            container.reminderScheduler.sync(reminderCycle?.id, reminderCycle?.revealAt ?: 0L)
-            container.reminderScheduler.notifyIfDue(reminderCycle?.id, reminderCycle?.revealAt ?: 0L)
+            container.session.withSession(session.generation) {
+                container.reminderScheduler.sync(reminderCycle?.id, reminderCycle?.revealAt ?: 0L)
+                container.reminderScheduler.notifyIfDue(reminderCycle?.id, reminderCycle?.revealAt ?: 0L)
+            }
             Result.success()
         } catch (error: ApiException) {
-            // A dead cookie is handled like any other 401: clear it, let the next launch show login.
-            Log.d(TAG, "worker got ${error.status}, clearing session")
-            if (error.status == 401) container.session.clear()
+            Log.d(TAG, "worker got HTTP ${error.status}")
             Result.success()
         } catch (error: NetworkException) {
             Log.d(TAG, "worker offline, retrying later")

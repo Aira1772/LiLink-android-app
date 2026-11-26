@@ -1,10 +1,13 @@
 package top.lilink.app.data.home
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import top.lilink.app.core.net.ApiClient
+import top.lilink.app.core.net.NetworkException
+import top.lilink.app.data.auth.SessionRepository
 import java.time.Instant
 
 /**
@@ -31,14 +34,20 @@ class HomeRepository(
     private val api: ApiClient,
     private val store: SnapshotStore,
     private val json: Json,
+    private val session: SessionRepository,
 ) {
     /** Synchronous disk read moved off the caller's thread; safe to call before the first frame. */
-    suspend fun cached(): HomeSnapshot? = withContext(Dispatchers.IO) { store.load() }
+    suspend fun cached(generation: Long): HomeSnapshot? = withContext(Dispatchers.IO) {
+        session.withSession(generation) { current ->
+            store.load()?.takeIf { current.user == null || it.user.id == current.user.id }
+        }
+    }
 
     /** True when a previous session left a snapshot behind, i.e. the dashboard has something to show offline. */
-    suspend fun hasCache(): Boolean = withContext(Dispatchers.IO) { store.load() != null }
+    suspend fun hasCache(): Boolean = cached(session.state.value.generation) != null
 
-    suspend fun refreshHome(): HomePayload {
+    suspend fun refreshHome(generation: Long): HomePayload {
+        requireSession(generation)
         val response = api.decode(api.get(HOME_PATH), HomeResponse.serializer())
         val dashboard = response.dashboard
         val snapshot = HomeSnapshot(
@@ -49,13 +58,21 @@ class HomeRepository(
             matchPublished = dashboard.latestMatch != null,
             syncedAt = System.currentTimeMillis(),
             questionnaireDoneAt = (response.dashboard.questionnaireSubmittedAt ?: response.questionnaireSubmittedAt)?.let(::parseInstant),
-            intent = dashboard.currentCycle?.intent ?: lastIntent(),
+            intent = dashboard.currentCycle?.intent,
             history = dashboard.recentMatchHistory.mapNotNull { it.toHistory() },
             lastRound = dashboard.lastRevealedRound?.toLastRound(),
         )
-        withContext(Dispatchers.IO) { store.save(snapshot) }
+        val saved = withContext(Dispatchers.IO) {
+            session.withSession(generation) { current ->
+                if (current.user != null && current.user.id != snapshot.user.id) {
+                    throw NetworkException("登录状态已变更，请刷新后重试。")
+                }
+                val intent = snapshot.intent ?: store.load()?.takeIf { it.user.id == snapshot.user.id }?.intent
+                snapshot.copy(intent = intent).also(store::save)
+            }
+        } ?: throw CancellationException("Dashboard session changed")
         return HomePayload(
-            snapshot = snapshot,
+            snapshot = saved,
             match = dashboard.latestMatch?.toDetail(),
             matchVisibility = dashboard.latestMatchVisibility,
             matchLimitedReason = dashboard.latestMatchLimitedReason,
@@ -66,11 +83,17 @@ class HomeRepository(
     }
 
     /** Returns the current cycle (or null when the server has none) and refreshes the cache. */
-    suspend fun refreshCycle(): HomeCycle? {
+    suspend fun refreshCycle(generation: Long): HomeCycle? {
+        requireSession(generation)
+        val startedAt = System.currentTimeMillis()
         val dashboard = api.decode(api.get(DASHBOARD_PATH), HomeDashboard.serializer())
         val cycle = dashboard.currentCycle?.toCycle()
         withContext(Dispatchers.IO) {
-            store.load()?.let { store.save(it.copy(cycle = cycle, syncedAt = System.currentTimeMillis())) }
+            session.withSession(generation) { current ->
+                store.load()
+                    ?.takeIf { it.syncedAt <= startedAt && (current.user == null || it.user.id == current.user.id) }
+                    ?.let { store.save(it.copy(cycle = cycle)) }
+            }
         }
         return cycle
     }
@@ -80,15 +103,17 @@ class HomeRepository(
      * when the questionnaire is incomplete or the cycle is locked, so the caller just displays
      * `ApiException.message`.
      */
-    suspend fun joinCycle(intent: String): HomePayload {
+    suspend fun joinCycle(generation: Long, intent: String): HomePayload {
+        requireSession(generation)
         api.put(PARTICIPATION_PATH, json.encodeToString(JoinBody.serializer(), JoinBody(optIn = true, intent = intent)))
-        return refreshHome()
+        return refreshHome(generation)
     }
 
     /** Opt out of the current cycle; also used by the "取消报名" secondary action. */
-    suspend fun leaveCycle(): HomePayload {
+    suspend fun leaveCycle(generation: Long): HomePayload {
+        requireSession(generation)
         api.put(PARTICIPATION_PATH, json.encodeToString(JoinBody.serializer(), JoinBody(optIn = false, intent = null)))
-        return refreshHome()
+        return refreshHome(generation)
     }
 
     /**
@@ -96,17 +121,16 @@ class HomeRepository(
      * re-read afterwards because reporting flips the round to LIMITED (the server hides the other
      * participant), and the screens must show that immediately.
      */
-    suspend fun reportMatch(matchId: String, reason: String, details: String?): HomePayload {
+    suspend fun reportMatch(generation: Long, matchId: String, reason: String, details: String?): HomePayload {
+        requireSession(generation)
         val body = ReportBody(reason = reason, details = details?.trim()?.takeIf { it.isNotEmpty() })
         api.post(REPORT_PATH.replace("{matchId}", matchId), json.encodeToString(ReportBody.serializer(), body))
-        return refreshHome()
+        return refreshHome(generation)
     }
 
-    fun clear() {
-        store.clear()
+    private fun requireSession(generation: Long) {
+        session.withSession(generation) { Unit } ?: throw CancellationException("Dashboard session changed")
     }
-
-    private suspend fun lastIntent(): String? = withContext(Dispatchers.IO) { store.load()?.intent }
 
     private companion object {
         const val HOME_PATH = "/me/page-bootstrap/home"

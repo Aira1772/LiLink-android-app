@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -214,7 +213,7 @@ private fun Greeting(state: HomeUiState) {
     Column {
         Text(
             text = "你好，${greetingName(state.user)}",
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 26.sp,
             lineHeight = 34.sp,
@@ -262,7 +261,7 @@ private fun CycleCard(
         Spacer(Modifier.height(6.dp))
         Text(
             text = cycleTitleText(state),
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 22.sp,
             lineHeight = 30.sp,
@@ -387,7 +386,7 @@ private fun CountdownUnit(value: Long, unit: String) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text(
             text = value.toString().padStart(2, '0'),
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 26.sp,
             color = CountdownInk,
@@ -407,7 +406,7 @@ private fun GuideSection(activeStep: Int, onOpenGuide: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "如何参加匹配",
-                fontFamily = FontFamily.Serif,
+                fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 19.sp,
                 color = LiLinkColors.Ink,
@@ -489,7 +488,7 @@ private fun GuideDialog(onDismiss: () -> Unit) {
         title = {
             Text(
                 text = "如何参加匹配",
-                fontFamily = FontFamily.Serif,
+                fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                 fontSize = 20.sp,
                 color = LiLinkColors.Ink,
             )
@@ -540,7 +539,7 @@ private fun ResultBanner(onOpenMatch: () -> Unit, limited: Boolean) {
         Spacer(Modifier.height(6.dp))
         Text(
             text = if (limited) "上一轮匹配已受限" else "上一轮的来信已经揭晓",
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 20.sp,
             lineHeight = 28.sp,

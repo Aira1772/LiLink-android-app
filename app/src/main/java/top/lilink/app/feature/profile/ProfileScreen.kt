@@ -26,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -184,7 +183,7 @@ private fun ProfileContent(
                 )
                 Text(
                     text = "我的资料",
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                     fontSize = 30.sp,
                     color = LiLinkColors.Ink,
                 )
@@ -791,7 +790,7 @@ private fun FinishCard(
                 state.submittedAt != null -> "资料已提交"
                 else -> "必答项已完成"
             },
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontSize = 15.sp,
             color = LiLinkColors.Ink,
         )
@@ -836,7 +835,7 @@ private fun QuestionCard(
     ProfileCard {
         Text(
             text = question.prompt,
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontSize = 15.sp,
             lineHeight = 22.sp,
             color = LiLinkColors.Ink,
@@ -891,7 +890,7 @@ private fun SchoolExclusionDialog(
         title = {
             Text(
                 text = "按学校排除",
-                fontFamily = FontFamily.Serif,
+                fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                 fontSize = 19.sp,
                 color = LiLinkColors.Ink,
             )
@@ -937,7 +936,7 @@ private fun VipGateDialog(onDismiss: () -> Unit) {
         title = {
             Text(
                 text = "VIP 高级筛选",
-                fontFamily = FontFamily.Serif,
+                fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                 fontSize = 19.sp,
                 color = LiLinkColors.Ink,
             )

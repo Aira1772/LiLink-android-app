@@ -5,7 +5,6 @@ import kotlinx.serialization.json.Json
 import top.lilink.app.core.net.ApiClient
 import top.lilink.app.core.net.MaintenanceSignals
 import top.lilink.app.core.net.PersistentCookieJar
-import top.lilink.app.core.net.SessionSignals
 import top.lilink.app.core.net.TlsTrust
 import top.lilink.app.core.reminder.RevealReminderScheduler
 import top.lilink.app.core.security.SecureStore
@@ -33,9 +32,6 @@ class AppContainer(context: Context) {
         coerceInputValues = true
     }
 
-    /** Filled by [ApiClient] on any 401 from a session endpoint; drained by the navigation host. */
-    val signals = SessionSignals()
-
     val secureStore = SecureStore(appContext)
     val cookieJar = PersistentCookieJar(secureStore, json)
 
@@ -55,13 +51,13 @@ class AppContainer(context: Context) {
         baseUrl = BuildConfig.API_BASE_URL,
         client = httpClient,
         json = json,
-        onUnauthorized = signals::notifyExpired,
+        sessionGeneration = ::sessionGeneration,
+        onUnauthorized = ::expireSession,
         onMaintenance = maintenance::notify,
     )
     val authApi = AuthApi(api, json)
 
     private val snapshotStore = SnapshotStore(SecureStore(appContext, "lilink.snapshot"), json)
-    val homeRepository = HomeRepository(api, snapshotStore, json)
     val profileRepository = ProfileRepository(api, json)
     val couponRepository = CouponRepository(api)
     val referralRepository = ReferralRepository(api, json)
@@ -70,8 +66,15 @@ class AppContainer(context: Context) {
     val accountRepository = AccountRepository(api, json)
     val reminderScheduler = RevealReminderScheduler(appContext)
 
-    val session = SessionRepository(authApi, cookieJar) {
-        homeRepository.clear()
+    val session: SessionRepository = SessionRepository(authApi, cookieJar) {
+        snapshotStore.clear()
         reminderScheduler.cancel()
+    }
+    val homeRepository = HomeRepository(api, snapshotStore, json, session)
+
+    private fun sessionGeneration(): Long = session.state.value.generation
+
+    private fun expireSession(generation: Long) {
+        session.clear(generation, expired = true)
     }
 }

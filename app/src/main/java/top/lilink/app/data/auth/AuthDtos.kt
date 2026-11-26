@@ -22,9 +22,7 @@ data class RequestCodeResponse(
     val registrationMode: String? = null,
     /** Present only on local/dev runtimes; the client shows it as a hint instead of an email. */
     val devCode: String? = null,
-) {
-    val requiresReferral: Boolean get() = registrationMode == "ORDINARY_EMAIL"
-}
+)
 
 @Serializable
 data class RequestCodeBody(val email: String, val referralCode: String? = null)

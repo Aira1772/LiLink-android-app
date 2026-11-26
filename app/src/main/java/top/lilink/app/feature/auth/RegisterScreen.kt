@@ -2,26 +2,18 @@ package top.lilink.app.feature.auth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,7 +29,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import top.lilink.app.core.WebLinks
 import top.lilink.app.core.openExternal
-import top.lilink.app.data.auth.SchoolOption
 import top.lilink.app.ui.components.keyboardPadding
 import top.lilink.app.ui.components.LiLinkButton
 import top.lilink.app.ui.components.LiLinkCodeField
@@ -78,7 +69,7 @@ fun RegisterScreen(
         ) {
             Spacer(Modifier.height(LiLinkSpacing.Md))
             Text(
-                text = "使用学校邮箱注册，系统会自动完成教育认证。",
+                text = "支持学校邮箱和普通邮箱。使用合作高校邮箱注册会自动完成教育认证。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = LiLinkColors.InkMuted,
             )
@@ -87,9 +78,9 @@ fun RegisterScreen(
             LiLinkTextField(
                 value = state.email,
                 onValueChange = viewModel::onEmailChange,
-                label = "学校邮箱",
-                placeholder = "you@school.edu.cn",
-                enabled = !state.submitting,
+                label = "邮箱",
+                placeholder = "you@example.com",
+                enabled = !state.sendingCode && !state.submitting,
                 keyboardType = KeyboardType.Email,
                 modifier = Modifier.testTag("register-email"),
             )
@@ -134,28 +125,47 @@ fun RegisterScreen(
                 modifier = Modifier.testTag("register-password-confirm"),
             )
 
-            if (state.requiresReferral) {
+            if (state.isOrdinaryEmail) {
                 Spacer(Modifier.height(LiLinkSpacing.Lg))
                 LiLinkTextField(
                     value = state.referralCode,
                     onValueChange = viewModel::onReferralCodeChange,
-                    label = "邀请码",
-                    placeholder = "8 位邀请码",
-                    hint = "该邮箱不在学校域名名单内，需要有效邀请码",
+                    label = "邀请码（选填）",
+                    placeholder = "输入邀请码",
                     enabled = !state.submitting,
                 )
                 Spacer(Modifier.height(LiLinkSpacing.Lg))
                 Text(
-                    text = "学校",
+                    text = "学校（选填）",
                     style = MaterialTheme.typography.bodyMedium,
                     color = LiLinkColors.InkSecondary,
                     modifier = Modifier.padding(bottom = LiLinkSpacing.Sm),
                 )
                 LiLinkSecondaryButton(
-                    text = state.selectedSchool?.name ?: "选择学校",
-                    onClick = { showSchoolPicker = true },
-                    enabled = !state.submitting,
+                    text = state.selectedSchool?.name ?: when {
+                        state.schoolsLoading -> "正在加载学校…"
+                        state.schoolsError != null -> "重新加载学校"
+                        else -> "选择学校"
+                    },
+                    onClick = {
+                        if (state.schools.isNotEmpty()) {
+                            showSchoolPicker = true
+                        } else {
+                            viewModel.loadSchools()
+                        }
+                    },
+                    enabled = !state.submitting && !state.schoolsLoading,
                 )
+                if (state.selectedSchool != null) {
+                    LiLinkTextButton(
+                        text = "清除所选学校",
+                        onClick = { viewModel.onSchoolSelected(null) },
+                        enabled = !state.submitting,
+                    )
+                }
+                state.schoolsError?.let { error ->
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = LiLinkColors.InkMuted)
+                }
             }
 
             if (state.info != null) {
@@ -183,7 +193,7 @@ fun RegisterScreen(
                 text = "注册并登录",
                 onClick = { viewModel.submit(onRegistered) },
                 loading = state.submitting,
-                enabled = !state.submitting,
+                enabled = !state.submitting && !state.sendingCode,
                 modifier = Modifier.testTag("register-submit"),
             )
             Spacer(Modifier.height(LiLinkSpacing.Md))
@@ -192,7 +202,7 @@ fun RegisterScreen(
         }
     }
 
-    if (showSchoolPicker) {
+    if (showSchoolPicker && state.isOrdinaryEmail) {
         SchoolPickerDialog(
             schools = state.schools,
             onDismiss = { showSchoolPicker = false },

@@ -7,20 +7,34 @@ import top.lilink.app.core.net.ApiException
 import top.lilink.app.core.net.NetworkException
 import top.lilink.app.core.net.PersistentCookieJar
 
+data class SessionState(
+    val generation: Long,
+    val user: AuthUser? = null,
+    val active: Boolean = false,
+    val expired: Boolean = false,
+) {
+    fun owns(generation: Long): Boolean = active && this.generation == generation
+}
+
 /**
- * Owns "who is signed in". The cookie jar is the source of truth; [user] is the in-memory mirror
- * that screens observe, and it is refilled from `/auth/me` on cold start.
+ * Owns the current account session. A generation also distinguishes two logins by the same user.
  *
- * [onSessionCleared] is the seam that keeps other caches honest: a cached home snapshot and a
- * booked alarm describe one account, so both die together with the cookie (logout or a 401).
+ * [onSessionChanged] clears data tied to the previous sign-in before the new state is published.
  */
 class SessionRepository(
     private val authApi: AuthApi,
     private val cookieJar: PersistentCookieJar,
-    private val onSessionCleared: () -> Unit = {},
+    private val onSessionChanged: () -> Unit,
 ) {
-    private val _user = MutableStateFlow<AuthUser?>(null)
-    val user: StateFlow<AuthUser?> = _user.asStateFlow()
+    private val lock = Any()
+    private val _state = MutableStateFlow(SessionState(generation = 0, active = cookieJar.hasSession()))
+    val state: StateFlow<SessionState> = _state.asStateFlow()
+
+    /** Guards synchronous side effects, including cache writes, against a concurrent account change. */
+    fun <T> withSession(generation: Long, action: (SessionState) -> T): T? = synchronized(lock) {
+        val current = _state.value
+        if (current.owns(generation)) action(current) else null
+    }
 
     /** Cheap pre-check for the splash decision: a live cookie, no network. */
     fun hasStoredSession(): Boolean = cookieJar.hasSession()
@@ -31,10 +45,15 @@ class SessionRepository(
      */
     suspend fun restore(): AuthUser? {
         if (!hasStoredSession()) return null
+        val generation = state.value.generation
         return try {
-            authApi.me().also { _user.value = it }
+            val user = authApi.me()
+            withSession(generation) { current ->
+                _state.value = current.copy(user = user)
+                user
+            }
         } catch (error: ApiException) {
-            if (error.status == 401) clear()
+            if (error.status == 401) clear(generation)
             null
         } catch (error: NetworkException) {
             // Offline: keep the cookie, let the caller decide whether to show a cached screen.
@@ -43,22 +62,30 @@ class SessionRepository(
     }
 
     suspend fun login(email: String, password: String): AuthUser =
-        authApi.login(email, password).also { _user.value = it }
+        authApi.login(email, password).also(::open)
 
     suspend fun register(body: RegisterBody): AuthUser =
-        authApi.register(body).also { _user.value = it }
+        authApi.register(body).also(::open)
 
     suspend fun resetPassword(email: String, code: String, newPassword: String): AuthUser =
-        authApi.resetPassword(email, code, newPassword).also { _user.value = it }
+        authApi.resetPassword(email, code, newPassword).also(::open)
 
-    suspend fun logout() {
+    suspend fun logout(): Boolean {
+        val generation = state.value.generation
         runCatching { authApi.logout() }
-        clear()
+        return clear(generation)
     }
 
-    fun clear() {
-        _user.value = null
-        cookieJar.clear()
-        onSessionCleared()
+    private fun open(user: AuthUser) = synchronized(lock) {
+        onSessionChanged()
+        _state.value = SessionState(_state.value.generation + 1, user, active = true)
     }
+
+    fun clear(generation: Long, expired: Boolean = false): Boolean =
+        withSession(generation) {
+            cookieJar.clear()
+            onSessionChanged()
+            _state.value = SessionState(generation + 1, expired = expired)
+            true
+        } == true
 }

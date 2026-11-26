@@ -34,3 +34,7 @@ desktop.ini
 
 # Agent scratch (screenshots, ui dumps, logs)
 tools/agent/out/
+
+# Python bytecode (tools/agent/*.py)
+__pycache__/
+*.pyc

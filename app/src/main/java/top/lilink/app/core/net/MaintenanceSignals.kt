@@ -22,7 +22,7 @@ data class MaintenanceState(
 )
 
 /**
- * Holds the maintenance window and probes `/health`. It sits next to [SessionSignals] instead of
+ * Holds the maintenance window and probes `/health`. It sits outside the account session instead of
  * inside the screen so the window survives navigation and configuration changes: one 503 anywhere is
  * enough to cover the app, and a lone screen cannot own that decision.
  */

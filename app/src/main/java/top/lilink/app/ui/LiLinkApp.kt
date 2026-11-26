@@ -6,14 +6,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -24,6 +26,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import top.lilink.app.AppContainer
+import top.lilink.app.data.auth.SessionState
 import top.lilink.app.feature.auth.LoginScreen
 import top.lilink.app.feature.auth.LoginViewModel
 import top.lilink.app.feature.auth.RegisterScreen
@@ -49,12 +52,13 @@ import top.lilink.app.ui.components.DashboardScaffold
 import top.lilink.app.ui.navigation.AuthTransitions
 import top.lilink.app.ui.navigation.Routes
 import top.lilink.app.ui.navigation.TabDestination
+import top.lilink.app.ui.theme.AppFont
 
 @Composable
-fun LiLinkApp(container: AppContainer) {
+fun LiLinkApp(container: AppContainer, onFontChange: (AppFont) -> Unit) {
     val navController = rememberNavController()
     var startRoute by rememberSaveable { mutableStateOf<String?>(null) }
-    val expiredAt by container.signals.expiredAt.collectAsState()
+    val session by container.session.state.collectAsStateWithLifecycle()
 
     // Cold start: a live cookie is re-validated before the first frame behind it, so an expired
     // session never flashes the home skeleton. An unreachable server is not a dead session though:
@@ -71,16 +75,17 @@ fun LiLinkApp(container: AppContainer) {
         }
     }
 
-    // Global 401: any screen can be the one that discovers the dead cookie. Clear it once, then go to
-    // login carrying the current page so a successful sign-in lands back where the user was.
-    LaunchedEffect(expiredAt, startRoute) {
-        if (expiredAt == 0L || startRoute == null) return@LaunchedEffect
+    // The session is already invalidated when an authenticated request gets a 401.
+    LaunchedEffect(session.generation, startRoute) {
+        if (session.active || startRoute == null) return@LaunchedEffect
         val current = navController.currentBackStackEntry?.destination?.route
-        container.session.clear()
-        container.signals.acknowledge()
-        if (current == null || !current.startsWith(Routes.LOGIN)) {
-            Log.d("LiLink.Session", "session expired on ${current ?: "unknown"}, returning to login")
-            navController.navigate(Routes.login(current)) {
+        navController.clearSavedDashboardTabs()
+        if (current != null && !current.startsWith(Routes.LOGIN) &&
+            current != Routes.REGISTER && current != Routes.RESET_PASSWORD
+        ) {
+            val redirect = current.takeIf { session.expired }
+            if (redirect != null) Log.d("LiLink.Session", "session expired on $redirect, returning to login")
+            navController.navigate(Routes.login(redirect)) {
                 popUpTo(0) { inclusive = true }
             }
         }
@@ -92,12 +97,7 @@ fun LiLinkApp(container: AppContainer) {
         return
     }
 
-    // One HomeViewModel serves all four tabs, so switching tabs never refetches or re-arms. It must be
-    // created for the shell's whole lifetime, not gated on the start route: the start route is a
-    // one-shot value (LOGIN or HOME at cold start), and a fresh login navigates to HOME while
-    // `route` still reads LOGIN — the HOME destination lambda would then capture a null and crash
-    // with `Required value was null.` (am_crash, LiLinkApp.kt:169). A logged-out shell costs at most
-    // one 401 probe on /me, which the global session handler absorbs quietly.
+    // All four tabs share the same dashboard refresh and session boundary.
     val dashboardViewModel: HomeViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
@@ -109,6 +109,13 @@ fun LiLinkApp(container: AppContainer) {
             }
         },
     )
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, dashboardViewModel) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            dashboardViewModel.refresh()
+            dashboardViewModel.refreshAtReveal()
+        }
+    }
 
     // The profile editor owns its own payload (questionnaire + contacts) but must tell the home tab
     // when a save flips the questionnaire from draft to submitted, because that unlock is what
@@ -152,9 +159,7 @@ fun LiLinkApp(container: AppContainer) {
                 onLoggedIn = {
                     val target = Routes.destination(redirect)
                     Log.d("LiLink.Session", "signed in, continuing to $target (redirect=${redirect ?: "none"})")
-                    navController.navigate(target) {
-                        popUpTo(0) { inclusive = true }
-                    }
+                    navController.openSignedIn(target)
                 },
                 onRegister = { navController.navigate(Routes.REGISTER) },
                 onForgotPassword = { navController.navigate(Routes.RESET_PASSWORD) },
@@ -173,11 +178,7 @@ fun LiLinkApp(container: AppContainer) {
             )
             RegisterScreen(
                 viewModel = viewModel,
-                onRegistered = {
-                    navController.navigate(Routes.HOME) {
-                        popUpTo(0) { inclusive = true }
-                    }
-                },
+                onRegistered = { navController.openSignedIn() },
                 onBack = { navController.popBackStack() },
             )
         }
@@ -194,17 +195,14 @@ fun LiLinkApp(container: AppContainer) {
             )
             ResetPasswordScreen(
                 viewModel = viewModel,
-                onDone = {
-                    navController.navigate(Routes.HOME) {
-                        popUpTo(0) { inclusive = true }
-                    }
-                },
+                onDone = { navController.openSignedIn() },
                 onBack = { navController.popBackStack() },
             )
         }
 
         composable(Routes.HOME) {
             DashboardTab(
+                session = session,
                 navController = navController,
                 viewModel = dashboardViewModel,
                 selected = TabDestination.HOME,
@@ -220,6 +218,7 @@ fun LiLinkApp(container: AppContainer) {
 
         composable(Routes.MATCH) {
             DashboardTab(
+                session = session,
                 navController = navController,
                 viewModel = dashboardViewModel,
                 selected = TabDestination.MATCH,
@@ -234,6 +233,7 @@ fun LiLinkApp(container: AppContainer) {
 
         composable(Routes.PROFILE) {
             DashboardTab(
+                session = session,
                 navController = navController,
                 viewModel = dashboardViewModel,
                 selected = TabDestination.PROFILE,
@@ -246,6 +246,7 @@ fun LiLinkApp(container: AppContainer) {
         }
 
         composable(Routes.CENTER) {
+            val generation = session.generation
             val centerViewModel: CenterViewModel = viewModel(
                 factory = viewModelFactory {
                     initializer {
@@ -257,9 +258,10 @@ fun LiLinkApp(container: AppContainer) {
                             onAccountDeleted = {
                                 // The account is gone: drop the cookie and every cache, then leave
                                 // the dashboard entirely (popUpTo(0) also clears the auth back stack).
-                                container.session.clear()
-                                navController.navigate(Routes.LOGIN) {
-                                    popUpTo(0) { inclusive = true }
+                                if (container.session.clear(generation)) {
+                                    navController.navigate(Routes.LOGIN) {
+                                        popUpTo(0) { inclusive = true }
+                                    }
                                 }
                             },
                         )
@@ -267,6 +269,7 @@ fun LiLinkApp(container: AppContainer) {
                 },
             )
             DashboardTab(
+                session = session,
                 navController = navController,
                 viewModel = dashboardViewModel,
                 selected = TabDestination.CENTER,
@@ -280,6 +283,7 @@ fun LiLinkApp(container: AppContainer) {
                     onOpenVip = { navController.navigate(Routes.VIP) },
                     onOpenEducation = { navController.navigate(Routes.EDUCATION) },
                     onResetPassword = { navController.navigate(Routes.RESET_PASSWORD) },
+                    onFontChange = onFontChange,
                     onLogout = {
                         dashboardViewModel.logout {
                             navController.navigate(Routes.LOGIN) {
@@ -354,12 +358,17 @@ fun LiLinkApp(container: AppContainer) {
  */
 @Composable
 private fun DashboardTab(
+    session: SessionState,
     navController: NavHostController,
     viewModel: HomeViewModel,
     selected: TabDestination,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    if (!session.owns(state.sessionGeneration)) {
+        SplashScreen()
+        return
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // One-shot confirmations (opted in, withdrew). The message is cleared only after the snackbar
@@ -378,6 +387,21 @@ private fun DashboardTab(
         snackbarHostState = snackbarHostState,
         content = content,
     )
+}
+
+private fun NavHostController.clearSavedDashboardTabs() {
+    // NavHost attaches its graph in a DisposableEffect, which can run *after* the LaunchedEffect
+    // above on the first composition. clearBackStack() on a controller without a graph throws
+    // "Restore State failed: route home cannot be found from the current destination null",
+    // crashing every cold start that lands on login. Nothing was saved before the graph exists,
+    // so there is nothing to clear yet.
+    if (currentBackStackEntry == null) return
+    TabDestination.entries.forEach { clearBackStack(it.route) }
+}
+
+private fun NavHostController.openSignedIn(route: String = Routes.HOME) {
+    clearSavedDashboardTabs()
+    navigate(route) { popUpTo(0) { inclusive = true } }
 }
 
 private fun NavHostController.navigateToTab(tab: TabDestination) {

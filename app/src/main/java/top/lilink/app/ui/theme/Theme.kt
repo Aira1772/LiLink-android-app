@@ -4,11 +4,42 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import top.lilink.app.R
+
+enum class AppFont(val preferenceValue: String, val label: String) {
+    MapleMono("maple_mono", "Maple Mono"),
+    Classic("classic", "Classic");
+
+    val previewFamily: FontFamily
+        get() = when (this) {
+            MapleMono -> MapleMonoFamily
+            Classic -> FontFamily.SansSerif
+        }
+
+    val codeFamily: FontFamily
+        get() = when (this) {
+            MapleMono -> MapleMonoFamily
+            Classic -> FontFamily.Monospace
+        }
+
+    companion object {
+        fun fromPreference(value: String?): AppFont =
+            entries.firstOrNull { it.preferenceValue == value } ?: MapleMono
+    }
+}
+
+val LocalAppFont = staticCompositionLocalOf { AppFont.MapleMono }
+
+// Static Maple Mono NL CN 7.9 supports Chinese text and works on API 23.
+private val MapleMonoFamily = FontFamily(Font(R.font.maple_mono_cn_regular))
 
 /**
  * Brand tokens mirrored from the web design system (`apps/web/src/styles/tokens.css`).
@@ -79,7 +110,7 @@ private val LiLinkColorScheme = lightColorScheme(
     onErrorContainer = LiLinkColors.Danger,
 )
 
-private val LiLinkTypography = Typography(
+private val ClassicTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.Medium,
@@ -116,11 +147,35 @@ private val LiLinkTypography = Typography(
     ),
 )
 
-@Composable
-fun LiLinkTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = LiLinkColorScheme,
-        typography = LiLinkTypography,
-        content = content,
+private fun TextStyle.withMapleMono() = copy(fontFamily = MapleMonoFamily)
+
+private val MapleMonoTypography = ClassicTypography.run {
+    copy(
+        displayLarge = displayLarge.withMapleMono(),
+        displayMedium = displayMedium.withMapleMono(),
+        displaySmall = displaySmall.withMapleMono(),
+        headlineLarge = headlineLarge.withMapleMono(),
+        headlineMedium = headlineMedium.withMapleMono(),
+        headlineSmall = headlineSmall.withMapleMono(),
+        titleLarge = titleLarge.withMapleMono(),
+        titleMedium = titleMedium.withMapleMono(),
+        titleSmall = titleSmall.withMapleMono(),
+        bodyLarge = bodyLarge.withMapleMono(),
+        bodyMedium = bodyMedium.withMapleMono(),
+        bodySmall = bodySmall.withMapleMono(),
+        labelLarge = labelLarge.withMapleMono(),
+        labelMedium = labelMedium.withMapleMono(),
+        labelSmall = labelSmall.withMapleMono(),
     )
+}
+
+@Composable
+fun LiLinkTheme(font: AppFont, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalAppFont provides font) {
+        MaterialTheme(
+            colorScheme = LiLinkColorScheme,
+            typography = if (font == AppFont.Classic) ClassicTypography else MapleMonoTypography,
+            content = content,
+        )
+    }
 }

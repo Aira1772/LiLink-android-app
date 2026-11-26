@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -212,7 +211,7 @@ private fun AppHeader(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "LiLink",
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                    fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                     fontWeight = FontWeight.Medium,
                     fontSize = 19.sp,
                     color = LiLinkColors.Ink,
@@ -297,7 +296,7 @@ private fun DrawerPanel(
         ) {
             Text(
                 text = "LiLink",
-                fontFamily = FontFamily.Serif,
+                fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 22.sp,
                 color = LiLinkColors.Ink,

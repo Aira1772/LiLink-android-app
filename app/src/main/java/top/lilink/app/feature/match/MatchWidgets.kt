@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,7 +38,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -118,7 +118,7 @@ internal fun LetterCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = name,
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                     fontSize = 26.sp,
                     color = LiLinkColors.Ink,
                     modifier = Modifier.testTag("match-counterpart"),
@@ -131,7 +131,7 @@ internal fun LetterCard(
             }
             Text(
                 text = "A letter\nto you",
-                fontFamily = FontFamily.Serif,
+                fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                 fontStyle = FontStyle.Italic,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
@@ -180,7 +180,7 @@ internal fun LetterCard(
 
         Text(
             text = "联系方式",
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontSize = 17.sp,
             color = LiLinkColors.Ink,
         )
@@ -268,7 +268,7 @@ internal fun LimitedMatchCard(
     SurfaceCard(modifier = Modifier.testTag("match-limited"), background = LiLinkColors.SurfaceMuted) {
         Text(
             text = "上一轮匹配已受限",
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontSize = 22.sp,
             color = LiLinkColors.Ink,
         )
@@ -320,7 +320,7 @@ internal fun TeaserCard(
         Spacer(Modifier.height(LiLinkSpacing.Lg))
         Text(
             text = "有一位同学，想认识你",
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontSize = 21.sp,
             color = LiLinkColors.Ink,
         )
@@ -352,7 +352,7 @@ internal fun WelcomeCard(title: String, body: String) {
     SurfaceCard(modifier = Modifier.testTag("match-welcome")) {
         Text(
             text = title,
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontSize = 21.sp,
             lineHeight = 29.sp,
             color = LiLinkColors.Ink,
@@ -368,7 +368,7 @@ internal fun MatchPendingCard(refreshing: Boolean, error: String?, onRetry: () -
     SurfaceCard(modifier = Modifier.testTag("match-pending")) {
         Text(
             text = if (refreshing) "正在读取上一轮结果…" else "上一轮结果还没有加载出来",
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontSize = 19.sp,
             color = LiLinkColors.Ink,
         )
@@ -437,7 +437,7 @@ internal fun HistorySection(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "过往匹配记录",
-                fontFamily = FontFamily.Serif,
+                fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                 fontSize = 19.sp,
                 color = LiLinkColors.Ink,
                 modifier = Modifier.weight(1f),

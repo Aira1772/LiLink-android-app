@@ -12,14 +12,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,8 +35,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -54,9 +59,11 @@ import top.lilink.app.ui.components.LiLinkTextButton
 import top.lilink.app.ui.components.LiLinkTextField
 import top.lilink.app.ui.components.NoticeTone
 import top.lilink.app.ui.components.avatarInitial
+import top.lilink.app.ui.theme.AppFont
 import top.lilink.app.ui.theme.LiLinkColors
 import top.lilink.app.ui.theme.LiLinkRadius
 import top.lilink.app.ui.theme.LiLinkSpacing
+import top.lilink.app.ui.theme.LocalAppFont
 
 private val VipGradient = Brush.linearGradient(listOf(Color(0xFF66283B), Color(0xFF81374E)))
 
@@ -75,6 +82,7 @@ fun CenterScreen(
     onOpenVip: () -> Unit,
     onOpenEducation: () -> Unit,
     onResetPassword: () -> Unit,
+    onFontChange: (AppFont) -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -99,7 +107,7 @@ fun CenterScreen(
             Column {
                 Text(
                     text = "用户中心",
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                     fontWeight = FontWeight.Medium,
                     fontSize = 26.sp,
                     color = LiLinkColors.Ink,
@@ -135,6 +143,8 @@ fun CenterScreen(
                 onOpenCoupons = onOpenCoupons,
             )
         }
+
+        item("font") { FontSetting(onFontChange) }
 
         item("account") {
             Column(
@@ -191,6 +201,56 @@ fun CenterScreen(
 }
 
 @Composable
+private fun FontSetting(onFontChange: (AppFont) -> Unit) {
+    val currentFont = LocalAppFont.current
+    val shape = RoundedCornerShape(LiLinkRadius.Card)
+    val optionShape = RoundedCornerShape(LiLinkRadius.Field)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(LiLinkColors.Surface)
+            .border(1.dp, LiLinkColors.Border, shape)
+            .padding(LiLinkSpacing.Lg),
+        verticalArrangement = Arrangement.spacedBy(LiLinkSpacing.Md),
+    ) {
+        Text(
+            text = "界面字体",
+            style = MaterialTheme.typography.titleMedium,
+            color = LiLinkColors.Ink,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(LiLinkSpacing.Sm),
+        ) {
+            AppFont.entries.forEach { option ->
+                val selected = currentFont == option
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(optionShape)
+                        .background(if (selected) LiLinkColors.BrandSoft else LiLinkColors.SurfaceMuted)
+                        .selectable(selected = selected, role = Role.RadioButton, onClick = { onFontChange(option) })
+                        .testTag("font-${option.preferenceValue}")
+                        .padding(horizontal = LiLinkSpacing.Sm, vertical = LiLinkSpacing.Xs),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontFamily = option.previewFamily,
+                        color = if (selected) LiLinkColors.BrandInk else LiLinkColors.InkSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun IdentityCard(
     state: HomeUiState,
     vipActive: Boolean,
@@ -221,7 +281,7 @@ private fun IdentityCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = user?.displayName?.takeIf { it.isNotBlank() } ?: "未命名同学",
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                     fontSize = 22.sp,
                     color = LiLinkColors.Ink,
                 )
@@ -403,7 +463,7 @@ private fun BenefitsSection(
     Column {
         Text(
             text = "我的权益",
-            fontFamily = FontFamily.Serif,
+            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
             fontSize = 19.sp,
             color = LiLinkColors.Ink,
         )
@@ -525,7 +585,7 @@ private fun DeleteAccountDialog(
         ) {
             Text(
                 text = "注销账号",
-                fontFamily = FontFamily.Serif,
+                fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
                 fontSize = 20.sp,
                 color = LiLinkColors.Ink,
             )
