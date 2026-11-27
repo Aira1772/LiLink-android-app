@@ -37,6 +37,17 @@ android {
             // TODO(P5): enable R8 + resource shrinking once the real screens exist.
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Per-ABI release builds for GitHub Releases distribution:
+            // armeabi-v7a (32-bit), arm64-v8a (64-bit), x86_64 (emulator/PC).
+            // Signed with the same lilink-release.p12 key, so all variants upgrade each other.
+            splits {
+                abi {
+                    isEnable = true
+                    reset()
+                    include("armeabi-v7a", "arm64-v8a", "x86_64")
+                    isUniversalApk = false
+                }
+            }
         }
     }
 
